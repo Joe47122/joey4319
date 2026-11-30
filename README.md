@@ -1,4 +1,4 @@
-# Aerospace Engineering Portfolio — Komgbenda Joseph Oryiman
+# Aerospace Engineering Portfolio — Joseph Komgbenda
 
 **Live Portfolio:** [https://joe47122.github.io/joey4319/](https://joe47122.github.io/joey4319/)  
 **Repository:** [https://github.com/Joe47122/joey4319](https://github.com/Joe47122/joey4319)
@@ -99,7 +99,7 @@ Within 30–60 seconds of pushing to `main`, GitHub Pages rebuilds and publishes
 
 ## 6. Author & Contact
 
-**Komgbenda Joseph Oryiman**  
+**Joseph Komgbenda**  
 B.Eng. Aerospace Engineering — Air Force Institute of Technology (AFIT)  
 - **Email:** [komgbendajoseph6@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=komgbendajoseph6@gmail.com)  
 - **WhatsApp:** [+234 701 752 2777](https://wa.me/2347017522777)  
