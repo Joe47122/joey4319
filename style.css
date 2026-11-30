@@ -1351,6 +1351,78 @@ section.sec, .section {
   box-shadow: 0 0 10px var(--status-green);
   flex-shrink: 0;
 }
+
+/* ============================================================
+   FLEET AIRCRAFT HOVER / TAP LIQUID-GLASS POPOVER (RESUME)
+   ============================================================ */
+.fleet-chip {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 130ms var(--ease-out), border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+.fleet-chip:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) and (pointer: fine) {
+  .fleet-chip:hover {
+    border-color: rgba(var(--accent-rgb), 0.65);
+    background: rgba(var(--accent-rgb), 0.14);
+    color: #f8fafc;
+  }
+}
+.fleet-chip.is-active {
+  border-color: rgba(var(--accent-rgb), 0.75);
+  background: rgba(var(--accent-rgb), 0.18);
+  color: #f8fafc;
+}
+
+.fleet-popover {
+  position: fixed;
+  z-index: 9995;
+  width: 268px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(10, 15, 26, 0.92);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 22px 48px -12px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: bottom center;
+  transform: translate3d(0, 6px, 0) scale(0.95);
+  transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
+  will-change: transform, opacity;
+}
+.fleet-popover.open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.fleet-popover img {
+  width: 100%;
+  height: 152px;
+  object-fit: cover;
+  display: block;
+  background: #060910;
+}
+.fleet-popover-meta {
+  padding: 10px 13px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.fleet-popover-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.fleet-popover-sub {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--accent);
+  margin-top: 2px;
+}
 .lightbox-inner img {
   max-height: 78vh;
   width: auto;

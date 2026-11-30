@@ -1551,4 +1551,97 @@
       }
     });
   });
+
+  /* ------------------------------------------------------------
+     9. RESUME FLEET AIRCRAFT ORIGIN-AWARE HOVER / TAP POPOVER
+     ------------------------------------------------------------ */
+  const fleetChips = document.querySelectorAll('.fleet-chip');
+  if (fleetChips.length > 0) {
+    const popover = document.createElement('div');
+    popover.className = 'fleet-popover';
+    popover.setAttribute('role', 'tooltip');
+    popover.innerHTML = `
+      <img src="" alt="">
+      <div class="fleet-popover-meta">
+        <div class="fleet-popover-title"></div>
+        <div class="fleet-popover-sub"></div>
+      </div>
+    `;
+    document.body.appendChild(popover);
+
+    const popImg = popover.querySelector('img');
+    const popTitle = popover.querySelector('.fleet-popover-title');
+    const popSub = popover.querySelector('.fleet-popover-sub');
+    let activeChip = null;
+
+    // Preload all 6 fleet photos silently so first hover is instantaneous
+    fleetChips.forEach(chip => {
+      if (chip.dataset.fleetImg) {
+        const pre = new Image();
+        pre.src = chip.dataset.fleetImg;
+      }
+    });
+
+    const showForChip = chip => {
+      const r = chip.getBoundingClientRect();
+      const popW = 268;
+      const popH = 208;
+      const margin = 12;
+
+      popImg.src = chip.dataset.fleetImg || '';
+      popImg.alt = chip.dataset.fleetTitle || chip.textContent.trim();
+      popTitle.textContent = chip.dataset.fleetTitle || chip.textContent.trim();
+      popSub.textContent = chip.dataset.fleetSub || '';
+
+      let left = r.left + r.width / 2 - popW / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - popW - margin, left));
+
+      let top = r.top - popH - 10;
+      if (top < margin) {
+        top = r.bottom + 10;
+        popover.style.transformOrigin = 'top center';
+      } else {
+        popover.style.transformOrigin = 'bottom center';
+      }
+
+      popover.style.left = `${left.toFixed(1)}px`;
+      popover.style.top = `${top.toFixed(1)}px`;
+      popover.classList.add('open');
+
+      fleetChips.forEach(c => c.classList.remove('is-active'));
+      chip.classList.add('is-active');
+      activeChip = chip;
+    };
+
+    const hidePopover = () => {
+      popover.classList.remove('open');
+      fleetChips.forEach(c => c.classList.remove('is-active'));
+      activeChip = null;
+    };
+
+    fleetChips.forEach(chip => {
+      if (supportsFineHover) {
+        chip.addEventListener('mouseenter', () => showForChip(chip));
+        chip.addEventListener('mouseleave', hidePopover);
+      }
+      chip.addEventListener('focus', () => showForChip(chip));
+      chip.addEventListener('blur', hidePopover);
+      chip.addEventListener('click', e => {
+        e.stopPropagation();
+        if (activeChip === chip && popover.classList.contains('open')) {
+          hidePopover();
+        } else {
+          showForChip(chip);
+        }
+      });
+    });
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.fleet-chip')) hidePopover();
+    });
+    window.addEventListener('scroll', hidePopover, { passive: true });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') hidePopover();
+    });
+  }
 })();
