@@ -1108,46 +1108,125 @@
   }
 
   /* ------------------------------------------------------------
-     2. SUBTLE LIQUID-GLASS CURSOR SPECULAR TRACKING
+     2. GPU-COMPOSITED LIQUID-GLASS SPECULAR TRACKING (NO PARENT CSS VAR RECALC)
      ------------------------------------------------------------ */
-  document.querySelectorAll('.liquid-glass').forEach(card => {
-    card.addEventListener('mousemove', e => {
-      const r = card.getBoundingClientRect();
-      card.style.setProperty('--gx', (e.clientX - r.left) + 'px');
-      card.style.setProperty('--gy', (e.clientY - r.top) + 'px');
-    });
-  });
+  const supportsFineHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  document.querySelectorAll('.liquid-btn').forEach(btn => {
-    btn.addEventListener('mousemove', e => {
-      const r = btn.getBoundingClientRect();
-      btn.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-      btn.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  if (supportsFineHover && !prefersReducedMotion) {
+    document.querySelectorAll('.liquid-glass').forEach(card => {
+      const spec = document.createElement('span');
+      spec.className = 'glass-specular';
+      spec.setAttribute('aria-hidden', 'true');
+      card.insertBefore(spec, card.firstChild);
+
+      let rafId = 0;
+      let targetX = 0;
+      let targetY = 0;
+
+      card.addEventListener('pointermove', e => {
+        const r = card.getBoundingClientRect();
+        targetX = e.clientX - r.left;
+        targetY = e.clientY - r.top;
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            spec.style.transform = `translate3d(${targetX.toFixed(1)}px, ${targetY.toFixed(1)}px, 0)`;
+            rafId = 0;
+          });
+        }
+      });
     });
-  });
+  }
 
   /* ------------------------------------------------------------
-     3. PROJECT FILTER PILLS & EXPERIENCE SWITCHER TABS
+     3. UPGRADE B: SLIDING LIQUID-GLASS PILL + FILTER & EXPERIENCE TABS
      ------------------------------------------------------------ */
-  document.querySelectorAll('.filter-pill').forEach(pill => {
-    pill.addEventListener('click', () => {
-      const group = pill.closest('.filter-bar');
-      group.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      const cat = pill.dataset.filter;
-      document.querySelectorAll('[data-cat]').forEach(card => {
-        card.style.display = (cat === 'all' || card.dataset.cat === cat) ? '' : 'none';
+  function attachSlidingPill(container, itemSelector, activeSelector) {
+    if (!container) return null;
+    const items = Array.from(container.querySelectorAll(itemSelector));
+    if (items.length === 0) return null;
+
+    container.classList.add('has-sliding-pill');
+    const indicator = document.createElement('span');
+    indicator.className = 'sliding-pill-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    container.insertBefore(indicator, container.firstChild);
+
+    const moveTo = (el, instant = false) => {
+      if (!el) return;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      const x = eRect.left - cRect.left;
+      if (instant) {
+        indicator.style.transition = 'none';
+      }
+      indicator.style.width = `${eRect.width.toFixed(1)}px`;
+      indicator.style.height = `${eRect.height.toFixed(1)}px`;
+      indicator.style.top = `${(eRect.top - cRect.top).toFixed(1)}px`;
+      indicator.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+      indicator.style.opacity = '1';
+      if (instant) {
+        indicator.getBoundingClientRect(); // flush layout
+        indicator.style.transition = '';
+      }
+    };
+
+    const getActive = () => container.querySelector(activeSelector) || items[0];
+    requestAnimationFrame(() => moveTo(getActive(), true));
+    window.addEventListener('resize', () => moveTo(getActive(), true));
+
+    if (supportsFineHover) {
+      items.forEach(item => {
+        item.addEventListener('mouseenter', () => moveTo(item, false));
+      });
+      container.addEventListener('mouseleave', () => moveTo(getActive(), false));
+    }
+
+    return { moveTo, getActive };
+  }
+
+  // Sliding pill on floating top navigation bar
+  attachSlidingPill(document.querySelector('.nav-tabs'), '.nav-tab', '.nav-tab.active, .nav-tab[aria-current="page"]');
+
+  // Sliding pill on project / CAD filter bars
+  document.querySelectorAll('.filter-bar').forEach(bar => {
+    const controller = attachSlidingPill(bar, '.filter-pill', '.filter-pill.active');
+    bar.querySelectorAll('.filter-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        bar.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+        if (controller) controller.moveTo(pill, false);
+        const cat = pill.dataset.filter;
+        document.querySelectorAll('[data-cat]').forEach(card => {
+          card.style.display = (cat === 'all' || card.dataset.cat === cat) ? '' : 'none';
+        });
       });
     });
   });
 
+  // Experience tabs with blur-masked crossfade
   document.querySelectorAll('.exp-tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.exp-tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.exp-panel').forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
       const target = document.getElementById('exp-' + btn.dataset.exp);
-      if (target) target.classList.add('active');
+      if (!target || target.classList.contains('active')) return;
+      const current = document.querySelector('.exp-panel.active');
+
+      document.querySelectorAll('.exp-tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const activateTarget = () => {
+        document.querySelectorAll('.exp-panel').forEach(p => {
+          p.classList.remove('active', 'is-switching');
+        });
+        target.classList.add('active');
+      };
+
+      if (current && !prefersReducedMotion) {
+        current.classList.add('is-switching');
+        setTimeout(activateTarget, 110);
+      } else {
+        activateTarget();
+      }
     });
   });
 
@@ -1220,7 +1299,8 @@
   });
 
   /* ------------------------------------------------------------
-     5. DYNAMIC 3D ROLLING HERO PANORAMA (Ultra-slow time-based drift)
+     5. UPGRADE A: DIRECTLY DRAGGABLE 3D ROLLING HERO PANORAMA
+        (1:1 Pointer Tracking + Apple Momentum Physics + Click Hysteresis)
      ------------------------------------------------------------ */
   const arcTrack = document.querySelector('.hero-arc-track');
   const arcCards = arcTrack ? Array.from(arcTrack.querySelectorAll('.arc-card')) : [];
@@ -1228,7 +1308,13 @@
     let arcOffset = 0;
     let arcHoverIdx = -1;
     let isArcHovered = false;
-    let lastArcTime = performance.now();
+    let isDragging = false;
+    let dragMoved = false;
+    let dragStartX = 0;
+    let lastDragX = 0;
+    let lastDragTime = 0;
+    let momentumVel = 0; // normalized offset units per frame
+    const BASE_DRIFT = 0.00026;
 
     arcTrack.addEventListener('mouseenter', () => { isArcHovered = true; });
     arcTrack.addEventListener('mouseleave', () => { isArcHovered = false; arcHoverIdx = -1; });
@@ -1236,54 +1322,114 @@
     arcCards.forEach((card, idx) => {
       card.addEventListener('mouseenter', () => { arcHoverIdx = idx; });
       card.addEventListener('mouseleave', () => { if (arcHoverIdx === idx) arcHoverIdx = -1; });
+      // Prevent link navigation if the user just dragged the panorama past 10px hysteresis
+      card.addEventListener('click', e => {
+        if (dragMoved) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
     });
 
-    function animatePanorama() {
-      // Exact approved calm panorama speed; pauses completely on hover
-      const speed = isArcHovered ? 0 : 0.00026;
-      arcOffset = (arcOffset + speed) % 1;
+    arcTrack.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      isDragging = true;
+      dragMoved = false;
+      dragStartX = e.clientX;
+      lastDragX = e.clientX;
+      lastDragTime = performance.now();
+      momentumVel = 0;
+      arcTrack.classList.add('is-dragging');
+      try { arcTrack.setPointerCapture(e.pointerId); } catch (_) {}
+    });
 
+    arcTrack.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      const now = performance.now();
+      const dxTotal = e.clientX - dragStartX;
+      if (Math.abs(dxTotal) > 10) {
+        dragMoved = true;
+      }
+      const dx = e.clientX - lastDragX;
+      const dt = Math.max(8, now - lastDragTime);
+      const trackW = arcTrack.clientWidth || 1050;
+      const deltaOffset = -(dx / (trackW * 1.45));
+      arcOffset = (arcOffset + deltaOffset + 10) % 1;
+
+      // Track instantaneous release velocity scaled to ~16.6ms frame
+      const instVel = deltaOffset * (16.6 / dt);
+      momentumVel = momentumVel * 0.45 + instVel * 0.55;
+
+      lastDragX = e.clientX;
+      lastDragTime = now;
+    });
+
+    const endDrag = e => {
+      if (!isDragging) return;
+      isDragging = false;
+      arcTrack.classList.remove('is-dragging');
+      try { arcTrack.releasePointerCapture(e.pointerId); } catch (_) {}
+      // Clamp peak flick velocity so it glides gracefully with Apple exponential decay
+      momentumVel = Math.max(-0.025, Math.min(0.025, momentumVel));
+      setTimeout(() => { dragMoved = false; }, 50);
+    };
+    arcTrack.addEventListener('pointerup', endDrag);
+    arcTrack.addEventListener('pointercancel', endDrag);
+
+    function renderPanoramaFrame() {
       const N = arcCards.length;
       const trackW = arcTrack.clientWidth || 1050;
       const spreadX = Math.min(620, trackW * 0.56);
 
       for (let i = 0; i < N; i++) {
         const card = arcCards[i];
-        // Normalized position u in [-0.5, 0.5) wrapping continuously right-to-left
         let u = ((i / N) - arcOffset) % 1;
         if (u < -0.5) u += 1;
         if (u >= 0.5) u -= 1;
 
-        // Angle along the concave panoramic screen (-1.22 rad to +1.22 rad)
         const theta = u * 2.44;
         const x = Math.sin(theta) * spreadX;
-        // Concave cylindrical depth: middle recedes behind portrait shoulders (-140px), edges curve forward (-15px)
         const baseZ = -Math.cos(theta) * 140 + 15;
-        const hoverBoostZ = (i === arcHoverIdx) ? 38 : 0;
-        const hoverScale = (i === arcHoverIdx) ? 1.06 : 0.94;
+        const isHot = !isDragging && i === arcHoverIdx;
+        const hoverBoostZ = isHot ? 38 : 0;
+        const hoverScale = isHot ? 1.06 : 0.94;
         const z = baseZ + hoverBoostZ;
-        const rotY = -theta * 30; // tilt inward toward viewer like a wraparound cockpit screen
+        const rotY = -theta * 30;
         const y = Math.cos(theta) * 14 - 8;
 
-        // Smooth fade at wrap-around seam (|u| near 0.5)
         const edgeDist = 0.5 - Math.abs(u);
         const alpha = Math.max(0, Math.min(1, edgeDist * 5.2));
 
         card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${rotY.toFixed(1)}deg) scale(${hoverScale})`;
-        card.style.opacity = (i === arcHoverIdx) ? '1' : (alpha * 0.92).toFixed(2);
+        card.style.opacity = isHot ? '1' : (alpha * 0.92).toFixed(2);
         card.style.pointerEvents = alpha > 0.25 ? 'auto' : 'none';
       }
+    }
 
+    function animatePanorama() {
+      if (!isDragging) {
+        if (Math.abs(momentumVel) > 0.00018) {
+          // Apple exponential-decay momentum handoff
+          arcOffset = (arcOffset + momentumVel + 10) % 1;
+          momentumVel *= 0.94;
+        } else {
+          momentumVel = 0;
+          const speed = isArcHovered ? 0 : BASE_DRIFT;
+          arcOffset = (arcOffset + speed) % 1;
+        }
+      }
+      renderPanoramaFrame();
       requestAnimationFrame(animatePanorama);
     }
 
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    renderPanoramaFrame();
+    if (!prefersReducedMotion) {
       requestAnimationFrame(animatePanorama);
     }
   }
 
   /* ------------------------------------------------------------
-     6. GALLERY IMAGE LIGHTBOX
+     6. GALLERY IMAGE LIGHTBOX (SMOOTH MATERIALIZE & DISMISS)
      ------------------------------------------------------------ */
   const figures = document.querySelectorAll('.gallery figure');
   if (figures.length > 0) {
@@ -1315,5 +1461,27 @@
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape') modal.classList.remove('open');
     });
+  }
+
+  /* ------------------------------------------------------------
+     7. UPGRADE D: GPU-ACCELERATED CLIP-PATH SCROLL REVEALS
+     ------------------------------------------------------------ */
+  const revealTargets = document.querySelectorAll('.stat-card, .proj-card, .process-card, .gallery figure');
+  if (revealTargets.length > 0 && !prefersReducedMotion && 'IntersectionObserver' in window) {
+    revealTargets.forEach((el, idx) => {
+      el.classList.add('reveal-clip');
+      el.style.setProperty('--reveal-delay', `${(idx % 3) * 55}ms`);
+    });
+
+    const revealObserver = new IntersectionObserver((entries, obs) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          obs.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -36px 0px' });
+
+    revealTargets.forEach(el => revealObserver.observe(el));
   }
 })();
