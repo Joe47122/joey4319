@@ -121,23 +121,32 @@
     <div class="wrap">
       <div class="sec-head" style="margin-bottom: 20px;">
         <div>
-          <span class="sec-tag">03 · CAD, Poly-Hexcore Mesh &amp; CFD Visualisations</span>
-          <h2>Full-Aircraft Actuator-Disk Flowfield Gallery</h2>
+          <span class="sec-tag">03 · Interactive 3D CAD, Poly-Hexcore Mesh &amp; CFD Visualisations</span>
+          <h2>Full-Aircraft Actuator-Disk Model &amp; Flowfield Gallery</h2>
         </div>
       </div>
 
-      <div class="compare-card liquid-glass">
-        <div class="compare-slider" role="slider" tabindex="0" aria-label="Compare 3D CAD geometry with ANSYS Fluent static pressure contour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-          <img src="assets/atr72-pressure-contour.jpg" alt="ANSYS Fluent static pressure contour on ATR 72-600 airframe">
-          <img class="compare-top" src="assets/atr72-cad-disks.jpg" alt="ATR 72-600 3D CAD assembly with twin actuator disks">
-          <span class="compare-badge left">3D CAD &amp; Actuator Disks</span>
-          <span class="compare-badge right">CFD Static Pressure Contour</span>
-          <div class="compare-divider"></div>
-          <div class="compare-handle" aria-hidden="true">&#9664;&#9654;</div>
+      <div class="cad-viewer-card liquid-glass">
+        <div class="cad-viewer-stage" id="atr72-3d-stage" data-stl="assets/atr72-model.stl">
+          <div class="cad-viewer-loading" id="atr72-3d-loading">
+            <span class="pulse-dot"></span>
+            <span id="atr72-3d-status">Loading ATR 72-600 3D CAD Geometry (72,094 triangles)&hellip;</span>
+          </div>
+          <div class="cad-viewer-hud-top">
+            <span class="cad-viewer-badge"><span class="pulse-dot"></span> Interactive 3D STL &middot; ATR 72-600 + Actuator Disks</span>
+            <span class="cad-viewer-badge" style="color: var(--muted);">Drag to orbit &middot; Scroll to zoom &middot; Right-drag to pan</span>
+          </div>
+          <div class="cad-viewer-controls" role="toolbar" aria-label="3D model viewer controls">
+            <button type="button" class="cad-ctrl-btn active" data-cad-mode="solid">Solid Titanium</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="wireframe">Wireframe Mesh</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="xray">X-Ray Aero</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="spin">Auto-Spin</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="reset">Reset View</button>
+          </div>
         </div>
-        <div class="compare-caption">
-          <span>Interactive Overlay &mdash; Drag the handle left or right to compare the clean CATIA/CAD actuator-disk geometry against the solved ANSYS Fluent static pressure field</span>
-          <span class="accent-text">Drag &larr; &rarr;</span>
+        <div class="cad-viewer-caption">
+          <span>Interactive 3D CAD Viewport &mdash; Full ATR 72-600 wing-fuselage-nacelle assembly with twin actuator disks (26.44 m span &middot; 26.78 m length &middot; 72,094 facets)</span>
+          <span class="accent-text">WebGL 3D Viewer</span>
         </div>
       </div>
 
@@ -269,5 +278,162 @@
 </div>
 
 <script src="app.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+const stage = document.getElementById('atr72-3d-stage');
+const loadingEl = document.getElementById('atr72-3d-loading');
+const statusEl = document.getElementById('atr72-3d-status');
+
+if (stage) {
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(40, stage.clientWidth / stage.clientHeight, 0.05, 200);
+  const DEFAULT_CAM = new THREE.Vector3(8.4, 4.4, 9.6);
+  camera.position.copy(DEFAULT_CAM);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  stage.insertBefore(renderer.domElement, stage.firstChild);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.minDistance = 4.2;
+  controls.maxDistance = 24;
+  controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  controls.autoRotateSpeed = 0.85;
+  controls.target.set(0, 0, 0);
+
+  // Studio aerospace 3-point lighting rig
+  scene.add(new THREE.HemisphereLight(0xcbe5ff, 0x0b1220, 1.05));
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+  keyLight.position.set(10, 14, 10);
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x60a5fa, 1.7);
+  rimLight.position.set(-12, 6, -10);
+  scene.add(rimLight);
+
+  const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
+  fillLight.position.set(0, -8, 6);
+  scene.add(fillLight);
+
+  // Subtle aerospace reference grid beneath the airframe
+  const grid = new THREE.GridHelper(18, 24, 0x3b82f6, 0x1e293b);
+  grid.position.y = -1.65;
+  grid.material.opacity = 0.32;
+  grid.material.transparent = true;
+  scene.add(grid);
+
+  const materials = {
+    solid: new THREE.MeshStandardMaterial({
+      color: 0xdbe7f5,
+      metalness: 0.42,
+      roughness: 0.34,
+      flatShading: false
+    }),
+    wireframe: new THREE.MeshStandardMaterial({
+      color: 0x60a5fa,
+      metalness: 0.2,
+      roughness: 0.4,
+      wireframe: true
+    }),
+    xray: new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      metalness: 0.1,
+      roughness: 0.15,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  };
+
+  let mesh = null;
+  const loader = new STLLoader();
+  loader.load(
+    stage.dataset.stl,
+    geometry => {
+      geometry.computeVertexNormals();
+      mesh = new THREE.Mesh(geometry, materials.solid);
+      // Convert Z-up CAD export to Three.js Y-up so wings sit level
+      mesh.rotation.x = -Math.PI / 2;
+      scene.add(mesh);
+      loadingEl.classList.add('hidden');
+    },
+    xhr => {
+      if (xhr.total > 0 && statusEl) {
+        const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+        statusEl.textContent = `Loading ATR 72-600 3D CAD Geometry (${pct}%)…`;
+      }
+    },
+    err => {
+      console.error('STL load error:', err);
+      if (statusEl) statusEl.textContent = 'Unable to load 3D STL geometry.';
+    }
+  );
+
+  // Toolbar actions
+  stage.querySelectorAll('[data-cad-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!mesh) return;
+      stage.querySelectorAll('[data-cad-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mesh.material = materials[btn.dataset.cadMode] || materials.solid;
+    });
+  });
+
+  const spinBtn = stage.querySelector('[data-cad-action="spin"]');
+  if (spinBtn) {
+    if (!controls.autoRotate) spinBtn.classList.remove('active');
+    spinBtn.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      spinBtn.classList.toggle('active', controls.autoRotate);
+    });
+  }
+
+  const resetBtn = stage.querySelector('[data-cad-action="reset"]');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      camera.position.copy(DEFAULT_CAM);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+  }
+
+  const ro = new ResizeObserver(() => {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w > 0 && h > 0) {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+  });
+  ro.observe(stage);
+
+  function renderLoop() {
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(renderLoop);
+  }
+  renderLoop();
+}
+</script>
 </body>
 </html>

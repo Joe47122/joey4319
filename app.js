@@ -1507,58 +1507,7 @@
   }
 
   /* ------------------------------------------------------------
-     8. ENHANCEMENT 1: DRAGGABLE MESH <-> CFD COMPARISON SLIDER
-     ------------------------------------------------------------ */
-  document.querySelectorAll('.compare-slider').forEach(slider => {
-    const topImg = slider.querySelector('.compare-top');
-    const divider = slider.querySelector('.compare-divider');
-    const handle = slider.querySelector('.compare-handle');
-    if (!topImg || !divider || !handle) return;
-
-    let pct = 50;
-    let dragging = false;
-
-    const setSplit = nextPct => {
-      pct = Math.max(4, Math.min(96, nextPct));
-      topImg.style.clipPath = `inset(0 ${(100 - pct).toFixed(2)}% 0 0)`;
-      divider.style.left = `${pct.toFixed(2)}%`;
-      handle.style.left = `${pct.toFixed(2)}%`;
-      slider.setAttribute('aria-valuenow', String(Math.round(pct)));
-    };
-
-    const updateFromClientX = clientX => {
-      const rect = slider.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      setSplit(((clientX - rect.left) / rect.width) * 100);
-    };
-
-    slider.addEventListener('pointerdown', e => {
-      dragging = true;
-      slider.classList.add('is-dragging');
-      try { slider.setPointerCapture(e.pointerId); } catch (_) {}
-      updateFromClientX(e.clientX);
-    });
-    slider.addEventListener('pointermove', e => {
-      if (!dragging) return;
-      updateFromClientX(e.clientX);
-    });
-    const stopDrag = e => {
-      if (!dragging) return;
-      dragging = false;
-      slider.classList.remove('is-dragging');
-      try { slider.releasePointerCapture(e.pointerId); } catch (_) {}
-    };
-    slider.addEventListener('pointerup', stopDrag);
-    slider.addEventListener('pointercancel', stopDrag);
-    slider.addEventListener('keydown', e => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); setSplit(pct - 5); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); setSplit(pct + 5); }
-    });
-    setSplit(50);
-  });
-
-  /* ------------------------------------------------------------
-     9. ENHANCEMENT 3: ONE-CLICK COPY EMAIL + SONNER GLASS TOAST
+     8. ENHANCEMENT 3: ONE-CLICK COPY EMAIL + SONNER GLASS TOAST
      ------------------------------------------------------------ */
   let activeToastTimer = null;
   function showGlassToast(message) {

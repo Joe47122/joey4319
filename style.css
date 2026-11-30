@@ -1179,94 +1179,125 @@ section.sec, .section {
 }
 
 /* ============================================================
-   ENHANCEMENT 1: DRAGGABLE MESH <-> CFD COMPARISON SLIDER
+   INTERACTIVE 3D CAD STL VIEWPORT (THREE.JS STUDIO VIEWER)
    ============================================================ */
-.compare-card {
+.cad-viewer-card {
   border-radius: 22px;
   overflow: hidden;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
-.compare-slider {
+.cad-viewer-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 500px;
-  overflow: hidden;
-  background: #05070c;
-  cursor: ew-resize;
-  touch-action: pan-y;
-  user-select: none;
-  outline: none;
+  height: 470px;
+  background:
+    radial-gradient(520px circle at 50% 42%, rgba(var(--accent-rgb), 0.14), transparent 70%),
+    radial-gradient(380px circle at 80% 80%, rgba(var(--accent-cyan-rgb), 0.08), transparent 65%),
+    #050810;
+  cursor: grab;
+  touch-action: none;
 }
-.compare-slider img {
+.cad-viewer-stage:active {
+  cursor: grabbing;
+}
+.cad-viewer-stage canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.cad-viewer-loading {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: #060910;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(5, 8, 16, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink);
+  z-index: 4;
+  transition: opacity 280ms var(--ease-out), visibility 280ms ease;
+}
+.cad-viewer-loading.hidden {
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
-.compare-slider .compare-top {
-  clip-path: inset(0 50% 0 0);
-}
-.compare-divider {
+.cad-viewer-hud-top {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  margin-left: -1px;
-  background: rgba(var(--accent-rgb), 0.92);
-  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.75);
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   pointer-events: none;
   z-index: 3;
 }
-.compare-handle {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: rgba(10, 16, 28, 0.88);
+.cad-viewer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(7, 10, 18, 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1.5px solid rgba(var(--accent-rgb), 0.88);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.35);
-  color: #f8fafc;
-  font-size: 0.78rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  letter-spacing: 2px;
-  pointer-events: none;
-  z-index: 4;
-  transition: transform 140ms var(--ease-out);
-}
-.compare-slider.is-dragging .compare-handle {
-  transform: translate(-50%, -50%) scale(1.08);
-}
-.compare-badge {
-  position: absolute;
-  top: 14px;
-  z-index: 2;
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(7, 10, 18, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--ink);
-  pointer-events: none;
 }
-.compare-badge.left { left: 14px; }
-.compare-badge.right { right: 14px; border-color: rgba(var(--accent-rgb), 0.45); color: var(--accent); }
-.compare-caption {
+.cad-viewer-controls {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(7, 10, 18, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  z-index: 3;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.cad-ctrl-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 120ms var(--ease-out);
+}
+.cad-ctrl-btn:active {
+  transform: scale(0.95);
+}
+.cad-ctrl-btn.active {
+  color: var(--ink);
+  background: rgba(var(--accent-rgb), 0.24);
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cad-ctrl-btn:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+.cad-viewer-caption {
   padding: 12px 18px;
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -1277,6 +1308,9 @@ section.sec, .section {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+@media (max-width: 600px) {
+  .cad-viewer-stage { height: 360px; }
 }
 
 /* ============================================================
