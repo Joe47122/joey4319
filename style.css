@@ -37,6 +37,25 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 
+/* Enhancement 2: Native App-Like Cross-Document Page Transitions */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root) {
+  animation: vtFadeOut 150ms var(--ease-out) both;
+}
+::view-transition-new(root) {
+  animation: vtFadeIn 200ms var(--ease-out) both;
+}
+@keyframes vtFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes vtFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .liquid-glass, .liquid-btn, .nav-tab, .filter-pill, .exp-tab-btn,
@@ -301,6 +320,29 @@ nav.top-pill {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  view-transition-name: top-nav;
+}
+.nav-mobile-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 1.05rem;
+  transition: transform 120ms var(--ease-out), border-color 180ms ease, background-color 180ms ease;
+}
+.nav-mobile-toggle:active {
+  transform: scale(0.94);
+}
+.nav-right-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .brand {
   font-family: var(--font-display);
@@ -1135,6 +1177,146 @@ section.sec, .section {
   opacity: 1;
   transform: translateY(0);
 }
+
+/* ============================================================
+   ENHANCEMENT 1: DRAGGABLE MESH <-> CFD COMPARISON SLIDER
+   ============================================================ */
+.compare-card {
+  border-radius: 22px;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+.compare-slider {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 500px;
+  overflow: hidden;
+  background: #05070c;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  outline: none;
+}
+.compare-slider img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #060910;
+  pointer-events: none;
+}
+.compare-slider .compare-top {
+  clip-path: inset(0 50% 0 0);
+}
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(var(--accent-rgb), 0.92);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.75);
+  pointer-events: none;
+  z-index: 3;
+}
+.compare-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(10, 16, 28, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(var(--accent-rgb), 0.88);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 2px;
+  pointer-events: none;
+  z-index: 4;
+  transition: transform 140ms var(--ease-out);
+}
+.compare-slider.is-dragging .compare-handle {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.compare-badge {
+  position: absolute;
+  top: 14px;
+  z-index: 2;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(7, 10, 18, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+  pointer-events: none;
+}
+.compare-badge.left { left: 14px; }
+.compare-badge.right { right: 14px; border-color: rgba(var(--accent-rgb), 0.45); color: var(--accent); }
+.compare-caption {
+  padding: 12px 18px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ============================================================
+   ENHANCEMENT 3: SONNER-STYLE LIQUID-GLASS TOAST
+   ============================================================ */
+.glass-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(12, 18, 30, 0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(var(--accent-rgb), 0.42);
+  box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(14px) scale(0.96);
+  transition: transform 240ms var(--ease-out), opacity 220ms var(--ease-out);
+}
+.glass-toast.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.glass-toast .toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-green);
+  box-shadow: 0 0 10px var(--status-green);
+  flex-shrink: 0;
+}
 .lightbox-inner img {
   max-height: 78vh;
   width: auto;
@@ -1227,6 +1409,42 @@ section.sec, .section {
   nav.top-pill {
     border-radius: 22px;
     padding: 12px 16px;
+  }
+}
+@media (max-width: 768px) {
+  .nav-mobile-toggle {
+    display: inline-flex;
+  }
+  nav.top-pill {
+    border-radius: 24px;
+    padding: 10px 14px 10px 18px;
+    gap: 10px;
+  }
+  nav.top-pill .nav-tabs,
+  nav.top-pill .nav-right-group {
+    display: none;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  nav.top-pill.mobile-open .nav-tabs,
+  nav.top-pill.mobile-open .nav-right-group {
+    display: flex;
+    animation: expBlurReveal 200ms var(--ease-out) both;
+  }
+  nav.top-pill.mobile-open .nav-tabs {
+    padding: 6px;
+    margin-top: 4px;
+  }
+  nav.top-pill.mobile-open .nav-right-group {
+    flex-wrap: wrap;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .glass-toast {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    justify-content: center;
   }
 }
 @media (max-width: 600px) {

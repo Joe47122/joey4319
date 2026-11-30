@@ -198,7 +198,8 @@
 
     const ctaBtn = topNav.querySelector('.liquid-btn.primary');
     const rightGroup = document.createElement('div');
-    rightGroup.style.display = 'flex';
+    rightGroup.className = 'nav-right-group';
+    rightGroup.style.display = '';
     rightGroup.style.alignItems = 'center';
     rightGroup.style.gap = '6px';
     if (ctaBtn) {
@@ -211,6 +212,26 @@
       rightGroup.appendChild(cycleBtn);
       topNav.appendChild(rightGroup);
     }
+
+    // Enhancement 4: Clean single-row Mobile Nav Drawer toggle (visible <= 768px)
+    const mobileBtn = document.createElement('button');
+    mobileBtn.type = 'button';
+    mobileBtn.className = 'nav-mobile-toggle';
+    mobileBtn.setAttribute('aria-label', 'Toggle navigation menu');
+    mobileBtn.setAttribute('aria-expanded', 'false');
+    mobileBtn.innerHTML = '☰';
+    const brandEl = topNav.querySelector('.brand');
+    if (brandEl && brandEl.nextSibling) {
+      topNav.insertBefore(mobileBtn, brandEl.nextSibling);
+    } else {
+      topNav.appendChild(mobileBtn);
+    }
+    mobileBtn.addEventListener('click', () => {
+      const open = topNav.classList.toggle('mobile-open');
+      mobileBtn.setAttribute('aria-expanded', String(open));
+      mobileBtn.innerHTML = open ? '✕' : '☰';
+      window.dispatchEvent(new Event('resize'));
+    });
   }
 
   function drawAircraft(ctx, craftId, t, bank) {
@@ -1484,4 +1505,101 @@
 
     revealTargets.forEach(el => revealObserver.observe(el));
   }
+
+  /* ------------------------------------------------------------
+     8. ENHANCEMENT 1: DRAGGABLE MESH <-> CFD COMPARISON SLIDER
+     ------------------------------------------------------------ */
+  document.querySelectorAll('.compare-slider').forEach(slider => {
+    const topImg = slider.querySelector('.compare-top');
+    const divider = slider.querySelector('.compare-divider');
+    const handle = slider.querySelector('.compare-handle');
+    if (!topImg || !divider || !handle) return;
+
+    let pct = 50;
+    let dragging = false;
+
+    const setSplit = nextPct => {
+      pct = Math.max(4, Math.min(96, nextPct));
+      topImg.style.clipPath = `inset(0 ${(100 - pct).toFixed(2)}% 0 0)`;
+      divider.style.left = `${pct.toFixed(2)}%`;
+      handle.style.left = `${pct.toFixed(2)}%`;
+      slider.setAttribute('aria-valuenow', String(Math.round(pct)));
+    };
+
+    const updateFromClientX = clientX => {
+      const rect = slider.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      setSplit(((clientX - rect.left) / rect.width) * 100);
+    };
+
+    slider.addEventListener('pointerdown', e => {
+      dragging = true;
+      slider.classList.add('is-dragging');
+      try { slider.setPointerCapture(e.pointerId); } catch (_) {}
+      updateFromClientX(e.clientX);
+    });
+    slider.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      updateFromClientX(e.clientX);
+    });
+    const stopDrag = e => {
+      if (!dragging) return;
+      dragging = false;
+      slider.classList.remove('is-dragging');
+      try { slider.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    slider.addEventListener('pointerup', stopDrag);
+    slider.addEventListener('pointercancel', stopDrag);
+    slider.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setSplit(pct - 5); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); setSplit(pct + 5); }
+    });
+    setSplit(50);
+  });
+
+  /* ------------------------------------------------------------
+     9. ENHANCEMENT 3: ONE-CLICK COPY EMAIL + SONNER GLASS TOAST
+     ------------------------------------------------------------ */
+  let activeToastTimer = null;
+  function showGlassToast(message) {
+    let toast = document.querySelector('.glass-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'glass-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.addEventListener('click', () => toast.classList.remove('show'));
+      document.body.appendChild(toast);
+    }
+    toast.innerHTML = `<span class="toast-dot"></span><span>${message}</span>`;
+    requestAnimationFrame(() => toast.classList.add('show'));
+    clearTimeout(activeToastTimer);
+    activeToastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 3200);
+  }
+
+  document.querySelectorAll('[data-copy-email]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const email = btn.dataset.copyEmail;
+      if (!email) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email).then(() => {
+          showGlassToast(`Copied ${email} to clipboard`);
+        }).catch(() => {
+          showGlassToast(`Email: ${email}`);
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = email;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+        showGlassToast(`Copied ${email} to clipboard`);
+      }
+    });
+  });
 })();
