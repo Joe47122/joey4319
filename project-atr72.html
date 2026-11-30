@@ -126,7 +126,7 @@
         </div>
       </div>
 
-      <div class="cad-viewer-card liquid-glass">
+      <div class="cad-viewer-card liquid-glass" id="atr72-3d-card" style="display: none;">
         <div class="cad-viewer-stage" id="atr72-3d-stage" data-stl="assets/atr72-model.stl">
           <div class="cad-viewer-loading" id="atr72-3d-loading">
             <span class="pulse-dot"></span>
@@ -291,11 +291,20 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 
+const cardEl = document.getElementById('atr72-3d-card');
 const stage = document.getElementById('atr72-3d-stage');
 const loadingEl = document.getElementById('atr72-3d-loading');
 const statusEl = document.getElementById('atr72-3d-status');
 
-if (stage) {
+// Only load & show the 3D WebGL viewer on mobile/tablet devices (works in BOTH normal mobile view and "Desktop Site" view, while staying completely unloaded on laptops/desktops)
+const ua = navigator.userAgent || '';
+const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+const hasCoarsePointer = window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches;
+const hasNoFineHover = !window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const isMobileDevice = isMobileUA || (hasCoarsePointer && hasNoFineHover);
+
+if (cardEl && stage && isMobileDevice) {
+  cardEl.style.display = '';
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(40, stage.clientWidth / stage.clientHeight, 0.05, 200);
