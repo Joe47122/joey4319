@@ -24,7 +24,7 @@
   let lines = [];
 
   // Authentic 1969 NASA Apollo 11 Human Mission Control Recording ("Houston, Tranquility Base here. The Eagle has landed.")
-  // Plays for the first 2 landings every time the SpaceX rocket appears (whether via page reload or switching aircraft).
+  // Plays once on the first landing every time the SpaceX rocket appears (whether via page reload or switching aircraft).
   let radioHtmlAudio = null;
   let rocketLandingPlayCount = 0;
   try {
@@ -35,7 +35,7 @@
   } catch (_) {}
 
   function playTouchdownRadioCallout() {
-    if (rocketLandingPlayCount >= 2) return; // play the first 2 times the rocket lands each round it appears
+    if (rocketLandingPlayCount >= 1) return; // play strictly once on the first landing each round the rocket appears
     rocketLandingPlayCount += 1;
 
     if (radioHtmlAudio) {

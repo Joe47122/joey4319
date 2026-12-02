@@ -31,7 +31,7 @@ A zero-dependency HTML5, CSS3, and Canvas-driven aerospace engineering portfolio
 - **5 Randomized Cursor-Tracking Aerospace Craft (`app.js`)**
   - Each page reload selects a distinct flight vehicle (guaranteed non-repeating across consecutive reloads via `sessionStorage`), controllable via the navbar **`[Craft]: ON / OFF`** toggle and **`↻`** craft switcher:
     1. **Tailless Swept UAV**
-    2. **SpaceX Super Heavy Booster** — features a full **Mechazilla launch tower & Chopstick catch sequence** when the pointer holds stationary, descending diagonally on a Mach-diamond Raptor plume before gimballing upright into the catch arms under the upper waffle grid fins, accompanied on the first two landings by the authentic 1969 Apollo 11 touchdown transmission (`assets/touchdown-radio.mp3`).
+    2. **SpaceX Super Heavy Booster** — features a full **Mechazilla launch tower & Chopstick catch sequence** when the pointer holds stationary, descending diagonally on a Mach-diamond Raptor plume before gimballing upright into the catch arms under the upper waffle grid fins, accompanied on the first landing by the authentic 1969 Apollo 11 touchdown transmission (`assets/touchdown-radio.mp3`).
     3. **Helicopter** with animated 4-blade main rotor disk.
     4. **Quadcopter Drone** with 4 counter-rotating micro-rotors.
     5. **Commercial Twin-Jet Airliner**
