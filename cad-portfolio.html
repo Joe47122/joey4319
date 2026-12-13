@@ -177,6 +177,49 @@
         including a multi-stage compressor cutaway and convergent-divergent nozzle actuation linkage rings.
       </p>
 
+      <div class="cad-viewer-card liquid-glass" id="ej200-3d-card" style="margin-top: 18px; margin-bottom: 24px;">
+        <div class="studio-header-bar">
+          <div class="studio-subject-tabs" role="group" aria-label="EJ200 casing cutaway mode">
+            <button type="button" class="studio-tab-btn active" data-casing-mode="xray">X-Ray Casings</button>
+            <button type="button" class="studio-tab-btn" data-casing-mode="hidden">Open Core &amp; Blades</button>
+            <button type="button" class="studio-tab-btn" data-casing-mode="solid">Full Engine</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="afterburner">Afterburner</button>
+            <span class="studio-ctrl-divider"></span>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="nose">Fan Intake</button>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="top">Nozzle Kinematics</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="snapshot">Save PNG</button>
+          </div>
+        </div>
+        <div class="cad-viewer-stage studio-stage-tall" id="ej200-3d-stage">
+          <div class="cad-viewer-loading" id="ej200-3d-loading">
+            <span class="pulse-dot"></span>
+            <span id="ej200-3d-status">Loading Complete CATIA V5 Eurojet EJ200&hellip;</span>
+          </div>
+          <div class="cad-viewer-hud-top">
+            <span class="cad-viewer-badge"><span class="pulse-dot"></span> Real CATIA V5 EJ200 &middot; Rotating LPC/HPC &middot; Afterburner &amp; Nozzle Linkages</span>
+            <span class="cad-viewer-badge" style="color: var(--muted);">Drag to orbit &middot; Scroll to zoom</span>
+          </div>
+          <div class="cad-viewer-controls" role="toolbar" aria-label="EJ200 3D viewer controls">
+            <button type="button" class="cad-ctrl-btn active" data-cad-mode="solid">Brushed Titanium</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="carbon">Dark Carbon</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="wireframe">Wireframe</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="xray">X-Ray All</button>
+            <span class="studio-ctrl-divider"></span>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="lighting">Light: Studio PBR</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="spin">Auto-Spin</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="reset">Reset</button>
+          </div>
+        </div>
+        <div class="cad-viewer-caption">
+          <span>Complete CATIA V5 Eurojet EJ200 Assembly (fan, LPC S1&ndash;2, VIVG, 5-stage HPC, HPT/LPT, afterburner, and hydraulic variable-nozzle linkage rings) &mdash; click <b>Nozzle Kinematics</b> to inspect the rear actuators.</span>
+          <span class="accent-text">WebGL PBR Studio</span>
+        </div>
+      </div>
+
       <div class="gallery">
         <figure class="wide liquid-glass">
           <img src="assets/ej200-iso.jpg" alt="EJ200 turbofan CAD model, isometric view, full engine" loading="lazy">
@@ -328,7 +371,7 @@
 }
 </script>
 <script type="module">
-import { initAeroStudioViewport } from './studio-3d.js';
+import { initAeroStudioViewport } from './studio-3d.js?v=2';
 
 initAeroStudioViewport({
   stage: document.getElementById('turbofan-3d-stage'),
@@ -336,6 +379,15 @@ initAeroStudioViewport({
   statusEl: document.getElementById('turbofan-3d-status'),
   sceneType: 'turbofan',
   ge90Url: 'assets/ge90-assembly.glb?v=4',
+  defaultCutaway: true
+});
+
+initAeroStudioViewport({
+  stage: document.getElementById('ej200-3d-stage'),
+  loadingEl: document.getElementById('ej200-3d-loading'),
+  statusEl: document.getElementById('ej200-3d-status'),
+  sceneType: 'ej200',
+  ej200Url: 'assets/ej200-assembly.glb?v=2',
   defaultCutaway: true
 });
 </script>

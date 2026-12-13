@@ -222,6 +222,61 @@ function createTurbofanFlowRibbons() {
 }
 
 /**
+ * Create a military turbofan afterburner Mach-diamond plasma plume aft of the EJ200 nozzle (+Z).
+ */
+function createAfterburnerPlume(zStart = 2.55, length = 1.75, radius = 0.42) {
+  const plume = new THREE.Group();
+  plume.position.set(0, 0.05, 0);
+
+  const coreGeo = new THREE.CylinderGeometry(radius * 0.48, 0.02, length * 0.78, 32, 1, true);
+  coreGeo.rotateX(Math.PI / 2);
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xffc66e,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.position.z = zStart + length * 0.39;
+
+  const outerGeo = new THREE.CylinderGeometry(radius * 0.85, radius * 0.14, length, 32, 1, true);
+  outerGeo.rotateX(Math.PI / 2);
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: 0x60a5fa,
+    transparent: true,
+    opacity: 0.34,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const outer = new THREE.Mesh(outerGeo, outerMat);
+  outer.position.z = zStart + length * 0.5;
+
+  const diamonds = [];
+  for (let i = 0; i < 3; i++) {
+    const r = radius * 0.38 * (1 - i * 0.2);
+    const dGeo = new THREE.TorusGeometry(r, 0.02, 10, 32);
+    const dMat = new THREE.MeshBasicMaterial({
+      color: i === 0 ? 0xffdfb0 : 0xa78bfa,
+      transparent: true,
+      opacity: 0.62 - i * 0.14,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const dMesh = new THREE.Mesh(dGeo, dMat);
+    dMesh.position.z = zStart + 0.34 + i * 0.42;
+    plume.add(dMesh);
+    diamonds.push(dMesh);
+  }
+
+  plume.add(outer, core);
+  plume.userData = { core, outer, diamonds };
+  return plume;
+}
+
+/**
  * Initialize a full Aero Studio 3D Viewport on a given stage element.
  */
 export function initAeroStudioViewport(config) {
@@ -229,9 +284,10 @@ export function initAeroStudioViewport(config) {
     stage,
     loadingEl,
     statusEl,
-    sceneType = 'atr72', // 'atr72' | 'turbofan' | 'hybrid'
+    sceneType = 'atr72', // 'atr72' | 'turbofan' | 'ej200' | 'hybrid'
     stlUrl = '',
     ge90Url = 'assets/ge90-assembly.glb?v=4',
+    ej200Url = 'assets/ej200-assembly.glb?v=1',
     diskMapUrl = 'assets/atr72-disk-distributions.png',
     defaultCutaway = true
   } = config;
@@ -406,14 +462,16 @@ export function initAeroStudioViewport(config) {
   // Scene Containers
   const atrGroup = new THREE.Group();
   const turboGroup = new THREE.Group();
-  scene.add(atrGroup, turboGroup);
+  const ej200Group = new THREE.Group();
+  scene.add(atrGroup, turboGroup, ej200Group);
 
   let atrMesh = null;
   let slipLeft = null;
   let slipRight = null;
   let diskTextures = null;
   let slipstreamMode = 'oei'; // 'oei' | 'symmetric' | 'off'
-  let activeSubject = sceneType === 'turbofan' ? 'turbofan' : 'atr72';
+  let activeSubject =
+    sceneType === 'turbofan' ? 'turbofan' : sceneType === 'ej200' ? 'ej200' : 'atr72';
   let currentLightPreset = 'studio';
 
   let ge90FlowGroup = null;
@@ -422,6 +480,12 @@ export function initAeroStudioViewport(config) {
   let ge90CoreStaticNode = null;
   let ge90InnerCasingsNode = null;
   let ge90OuterNacelleNode = null;
+
+  let ej200AfterburnerGroup = null;
+  let ej200FanNode = null;
+  let ej200CoreRotorsNode = null;
+  let ej200NozzleStaticNode = null;
+  let ej200CasingsNode = null;
 
   let ge90CasingMode = defaultCutaway ? 'xray' : 'solid'; // 'solid' | 'xray' | 'hidden'
   let ge90CurrentMatMode = 'solid';
@@ -444,6 +508,11 @@ export function initAeroStudioViewport(config) {
       hero: { pos: new THREE.Vector3(5.6, 2.2, -5.6), target: new THREE.Vector3(0, 0.05, 0) },
       nose: { pos: new THREE.Vector3(0.08, 0.18, -6.5), target: new THREE.Vector3(0, 0.05, 0) },
       top: { pos: new THREE.Vector3(5.2, 2.0, 5.4), target: new THREE.Vector3(0, 0.05, 0.2) }
+    },
+    ej200: {
+      hero: { pos: new THREE.Vector3(6.2, 2.2, -5.0), target: new THREE.Vector3(0, 0.05, 0.0) },
+      nose: { pos: new THREE.Vector3(0.08, 0.18, -5.6), target: new THREE.Vector3(0, 0.05, -0.8) },
+      top: { pos: new THREE.Vector3(3.6, 1.3, 4.6), target: new THREE.Vector3(0, 0.05, 2.1) }
     }
   };
 
@@ -513,6 +582,12 @@ export function initAeroStudioViewport(config) {
 
     setGroupMaterial(ge90InnerCasingsNode, casingMat, casingVisible);
     setGroupMaterial(ge90OuterNacelleNode, casingMat, casingVisible);
+
+    // Apply matching PBR materials & casing cutaway state to Eurojet EJ200
+    setGroupMaterial(ej200FanNode, isCarbon ? turboMaterials.carbon : turboMaterials.fanTitanium, true);
+    setGroupMaterial(ej200CoreRotorsNode, isCarbon ? turboMaterials.fanTitanium : turboMaterials.coreRotor, true);
+    setGroupMaterial(ej200NozzleStaticNode, isCarbon ? turboMaterials.fanTitanium : turboMaterials.coreStatic, true);
+    setGroupMaterial(ej200CasingsNode, casingMat, casingVisible);
   }
 
   function applyLightingPreset(preset) {
@@ -539,6 +614,7 @@ export function initAeroStudioViewport(config) {
   function setSubjectVisibility() {
     atrGroup.visible = activeSubject === 'atr72';
     turboGroup.visible = activeSubject === 'turbofan';
+    ej200Group.visible = activeSubject === 'ej200';
     applyCameraPreset('hero');
   }
 
@@ -597,6 +673,56 @@ export function initAeroStudioViewport(config) {
         console.error('GE90 GLB load error:', err);
         if (sceneType === 'turbofan' && statusEl) {
           statusEl.textContent = 'Unable to load GE90 3D assembly.';
+        }
+      }
+    );
+  }
+
+  // Load real CATIA V5 Eurojet EJ200 Assembly GLB
+  if ((sceneType === 'ej200' || sceneType === 'hybrid') && ej200Url) {
+    ej200AfterburnerGroup = createAfterburnerPlume(2.65, 2.05, 0.56);
+    ej200Group.add(ej200AfterburnerGroup);
+
+    const ejLoader = new GLTFLoader();
+    ejLoader.load(
+      ej200Url,
+      gltf => {
+        const model = gltf.scene;
+        // Align longitudinal axis horizontally (Fan Intake -> -Z, Afterburner Nozzle -> +Z)
+        model.rotation.x = Math.PI / 2;
+        model.position.y = 0.05;
+
+        model.traverse(child => {
+          if (child.isMesh) {
+            if (child.geometry && !child.geometry.attributes.normal) {
+              child.geometry.computeVertexNormals();
+            }
+            child.castShadow = false;
+            child.receiveShadow = false;
+          }
+          const name = child.name || '';
+          if (name === 'EJ200_Fan_Rotor') ej200FanNode = child;
+          else if (name === 'EJ200_Core_Rotors') ej200CoreRotorsNode = child;
+          else if (name === 'EJ200_Nozzle_Afterburner') ej200NozzleStaticNode = child;
+          else if (name === 'EJ200_Casings') ej200CasingsNode = child;
+        });
+
+        applyGe90Appearance();
+        ej200Group.add(model);
+        if (sceneType === 'ej200' && loadingEl) {
+          loadingEl.classList.add('hidden');
+        }
+      },
+      xhr => {
+        if (sceneType === 'ej200' && xhr.total > 0 && statusEl) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          statusEl.textContent = `Loading Complete CATIA V5 Eurojet EJ200 (${pct}%)…`;
+        }
+      },
+      err => {
+        console.error('EJ200 GLB load error:', err);
+        if (sceneType === 'ej200' && statusEl) {
+          statusEl.textContent = 'Unable to load EJ200 3D assembly.';
         }
       }
     );
@@ -738,6 +864,17 @@ export function initAeroStudioViewport(config) {
     });
   }
 
+  const abBtn = card.querySelector('[data-cad-action="afterburner"]');
+  if (abBtn) {
+    abBtn.classList.add('active');
+    abBtn.addEventListener('click', () => {
+      if (ej200AfterburnerGroup) {
+        ej200AfterburnerGroup.visible = !ej200AfterburnerGroup.visible;
+        abBtn.classList.toggle('active', ej200AfterburnerGroup.visible);
+      }
+    });
+  }
+
   card.querySelectorAll('[data-studio-subject]').forEach(btn => {
     btn.addEventListener('click', () => {
       card.querySelectorAll('[data-studio-subject]').forEach(b => b.classList.remove('active'));
@@ -749,7 +886,9 @@ export function initAeroStudioViewport(config) {
         badgeEl.innerHTML =
           activeSubject === 'turbofan'
             ? '<span class="pulse-dot"></span> Live CATIA V5 CAD &middot; Complete GE90 (Rotating Fan)'
-            : '<span class="pulse-dot"></span> Live 3D CAD &middot; ATR 72-600 + CFD Actuator Disks';
+            : activeSubject === 'ej200'
+              ? '<span class="pulse-dot"></span> Live CATIA V5 CAD &middot; Eurojet EJ200 Afterburning Turbofan'
+              : '<span class="pulse-dot"></span> Live 3D CAD &middot; ATR 72-600 + CFD Actuator Disks';
       }
       card.querySelectorAll('[data-only-subject]').forEach(el => {
         el.style.display = el.dataset.onlySubject === activeSubject ? 'inline-flex' : 'none';
@@ -836,6 +975,24 @@ export function initAeroStudioViewport(config) {
         }
         if (ge90FlowGroup && ge90FlowGroup.visible) {
           ge90FlowGroup.rotation.z -= dt * 0.45 * rpmScale;
+        }
+      }
+
+      // Eurojet EJ200: concentric axial rotation + Mach-diamond afterburner shimmer
+      if (ej200Group.visible && rpmScale > 0) {
+        if (ej200FanNode) {
+          ej200FanNode.rotation.y += dt * 3.8 * rpmScale;
+        }
+        if (ej200CoreRotorsNode) {
+          ej200CoreRotorsNode.rotation.y += dt * 6.0 * rpmScale;
+        }
+        if (ej200AfterburnerGroup && ej200AfterburnerGroup.visible) {
+          const pulse = 1.0 + 0.045 * Math.sin(clock.elapsedTime * 14.0);
+          ej200AfterburnerGroup.userData.core.scale.set(pulse, 1.0, 1.0 + 0.06 * Math.sin(clock.elapsedTime * 11.0));
+          ej200AfterburnerGroup.userData.diamonds.forEach((d, idx) => {
+            const dp = 1.0 + 0.08 * Math.sin(clock.elapsedTime * 13.0 - idx * 1.4);
+            d.scale.set(dp, dp, 1.0);
+          });
         }
       }
     }

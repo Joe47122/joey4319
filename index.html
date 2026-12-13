@@ -153,6 +153,7 @@
           <div class="studio-subject-tabs" role="tablist" aria-label="3D Studio Subject">
             <button type="button" class="studio-tab-btn active" data-studio-subject="atr72">ATR 72-600 CAD + CFD Disks</button>
             <button type="button" class="studio-tab-btn" data-studio-subject="turbofan">GE90 Turbofan (CATIA V5)</button>
+            <button type="button" class="studio-tab-btn" data-studio-subject="ej200">Eurojet EJ200 (CATIA V5)</button>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span data-only-subject="atr72" style="display:inline-flex; gap:4px; flex-wrap:wrap;">
@@ -164,6 +165,11 @@
               <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
               <button type="button" class="cad-ctrl-btn active" data-cad-action="cutaway">Casings: X-Ray</button>
               <button type="button" class="cad-ctrl-btn active" data-cad-action="flow">Bypass Flow</button>
+            </span>
+            <span data-only-subject="ej200" style="display:none; gap:4px; flex-wrap:wrap;">
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="cutaway">Casings: X-Ray</button>
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="afterburner">Afterburner</button>
             </span>
             <span class="studio-ctrl-divider"></span>
             <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
@@ -193,7 +199,7 @@
           </div>
         </div>
         <div class="cad-viewer-caption">
-          <span>Switch live between the CATIA V5 ATR 72-600 airframe with ANSYS CFD swirl-velocity actuator disks and the complete rotating-fan GE90 High-Bypass Turbofan assembly.</span>
+          <span>Switch live between the CATIA V5 ATR 72-600 airframe (ANSYS CFD swirl actuator disks), the rotating-fan GE90 High-Bypass Turbofan, and the Eurojet EJ200 Afterburning Turbofan.</span>
           <a class="accent-text" href="cad-portfolio.html#turbofan-studio" style="text-decoration:none;">Inspect Full CAD Gallery &nearr;</a>
         </div>
       </div>
@@ -461,7 +467,7 @@
 }
 </script>
 <script type="module">
-import { initAeroStudioViewport } from './studio-3d.js';
+import { initAeroStudioViewport } from './studio-3d.js?v=2';
 
 initAeroStudioViewport({
   stage: document.getElementById('home-3d-stage'),
@@ -470,6 +476,7 @@ initAeroStudioViewport({
   sceneType: 'hybrid',
   stlUrl: 'assets/atr72-model.stl?v=2',
   ge90Url: 'assets/ge90-assembly.glb?v=4',
+  ej200Url: 'assets/ej200-assembly.glb?v=2',
   diskMapUrl: 'assets/atr72-disk-distributions.png',
   defaultCutaway: true
 });
