@@ -73,7 +73,7 @@
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
-            <button type="button" class="cad-ctrl-btn active" data-cad-action="flow">Bypass Flow</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="flow">Air / Smoke Flow</button>
             <span class="studio-ctrl-divider"></span>
             <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
             <button type="button" class="cad-ctrl-btn" data-cam-preset="nose">Fan Intake</button>
@@ -186,7 +186,7 @@
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
-            <button type="button" class="cad-ctrl-btn active" data-cad-action="afterburner">Afterburner</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="afterburner">Air &amp; Smoke Flow</button>
             <span class="studio-ctrl-divider"></span>
             <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
             <button type="button" class="cad-ctrl-btn" data-cam-preset="nose">Fan Intake</button>
@@ -215,7 +215,7 @@
           </div>
         </div>
         <div class="cad-viewer-caption">
-          <span>Complete CATIA V5 Eurojet EJ200 Assembly (fan, LPC S1&ndash;2, VIVG, 5-stage HPC, HPT/LPT, afterburner, and hydraulic variable-nozzle linkage rings) &mdash; click <b>Nozzle Kinematics</b> to inspect the rear actuators.</span>
+          <span>Complete CATIA V5 Eurojet EJ200 Assembly (spinner, fan, 3-stage LPC, VIVG, 5-stage HPC, HPT/LPT, afterburner, and hydraulic variable-nozzle linkage rings) &mdash; click <b>Nozzle Kinematics</b> to inspect the rear actuators.</span>
           <span class="accent-text">WebGL PBR Studio</span>
         </div>
       </div>
@@ -371,7 +371,7 @@
 }
 </script>
 <script type="module">
-import { initAeroStudioViewport } from './studio-3d.js?v=4';
+import { initAeroStudioViewport } from './studio-3d.js?v=6';
 
 initAeroStudioViewport({
   stage: document.getElementById('turbofan-3d-stage'),
@@ -387,7 +387,7 @@ initAeroStudioViewport({
   loadingEl: document.getElementById('ej200-3d-loading'),
   statusEl: document.getElementById('ej200-3d-status'),
   sceneType: 'ej200',
-  ej200Url: 'assets/ej200-assembly.glb?v=2',
+  ej200Url: 'assets/ej200-assembly.glb?v=3',
   defaultCutaway: true
 });
 </script>

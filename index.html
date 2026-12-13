@@ -164,12 +164,12 @@
             <span data-only-subject="turbofan" style="display:none; gap:4px; flex-wrap:wrap;">
               <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
               <button type="button" class="cad-ctrl-btn active" data-cad-action="cutaway">Casings: X-Ray</button>
-              <button type="button" class="cad-ctrl-btn active" data-cad-action="flow">Bypass Flow</button>
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="flow">Air / Smoke Flow</button>
             </span>
             <span data-only-subject="ej200" style="display:none; gap:4px; flex-wrap:wrap;">
               <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
               <button type="button" class="cad-ctrl-btn active" data-cad-action="cutaway">Casings: X-Ray</button>
-              <button type="button" class="cad-ctrl-btn active" data-cad-action="afterburner">Afterburner</button>
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="afterburner">Air &amp; Smoke Flow</button>
             </span>
             <span class="studio-ctrl-divider"></span>
             <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
@@ -467,7 +467,7 @@
 }
 </script>
 <script type="module">
-import { initAeroStudioViewport } from './studio-3d.js?v=4';
+import { initAeroStudioViewport } from './studio-3d.js?v=6';
 
 initAeroStudioViewport({
   stage: document.getElementById('home-3d-stage'),
@@ -476,7 +476,7 @@ initAeroStudioViewport({
   sceneType: 'hybrid',
   stlUrl: 'assets/atr72-model.stl?v=2',
   ge90Url: 'assets/ge90-assembly.glb?v=4',
-  ej200Url: 'assets/ej200-assembly.glb?v=2',
+  ej200Url: 'assets/ej200-assembly.glb?v=3',
   diskMapUrl: 'assets/atr72-disk-distributions.png',
   defaultCutaway: true
 });

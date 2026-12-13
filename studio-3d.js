@@ -184,96 +184,309 @@ function createPropSlipstream(xOffset, yOffset, zCenter, length, radius, spinDir
   return group;
 }
 
+let cachedSmokePuffTexture = null;
+
 /**
- * Create subtle intake & bypass aerodynamic flow ribbons sized for the normalized GE90 GLB.
+ * Generate a soft organic multi-lobe cloud puff CanvasTexture for volumetric air & exhaust smoke.
+ * Smooth Gaussian falloff reaches zero alpha well inside the border so billboards never show seams.
  */
-function createTurbofanFlowRibbons() {
-  const flowGroup = new THREE.Group();
-  const flowCount = 8;
-  for (let i = 0; i < flowCount; i++) {
-    const angle = (i / flowCount) * Math.PI * 2;
-    const pts = [];
-    for (let k = 0; k <= 36; k++) {
-      const t = k / 36;
-      const z = -3.3 + t * 6.8;
-      const swirl = angle + Math.max(0, t - 0.22) * 1.15;
-      const r =
-        t < 0.22
-          ? 1.48 - t * 1.05
-          : t < 0.72
-            ? 1.24 - Math.sin((t - 0.22) * Math.PI) * 0.16
-            : 1.05 - (t - 0.72) * 1.1;
-      pts.push(new THREE.Vector3(Math.cos(swirl) * r, Math.sin(swirl) * r, z));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 44, 0.012, 6, false),
-      new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? 0x38bdf8 : 0x60a5fa,
-        transparent: true,
-        opacity: 0.36,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      })
-    );
-    flowGroup.add(tube);
+function getSmokePuffTexture() {
+  if (cachedSmokePuffTexture) return cachedSmokePuffTexture;
+  const size = 128;
+  const cvs = document.createElement('canvas');
+  cvs.width = size;
+  cvs.height = size;
+  const ctx = cvs.getContext('2d');
+  const half = size * 0.5;
+
+  const lobes = [
+    [0.50, 0.50, 0.42, 0.85],
+    [0.40, 0.43, 0.30, 0.50],
+    [0.60, 0.45, 0.29, 0.48],
+    [0.45, 0.60, 0.29, 0.46],
+    [0.57, 0.58, 0.27, 0.44],
+    [0.48, 0.37, 0.25, 0.42],
+    [0.37, 0.54, 0.23, 0.42]
+  ];
+  for (const [cxF, cyF, rF, aPeak] of lobes) {
+    const cx = cxF * size;
+    const cy = cyF * size;
+    const rad = rF * size;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, `rgba(255, 255, 255, ${aPeak})`);
+    g.addColorStop(0.50, `rgba(248, 252, 255, ${(aPeak * 0.52).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(240, 248, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
   }
-  return flowGroup;
+
+  // Smooth circular edge falloff mask ensuring alpha == 0 near quad edges
+  ctx.globalCompositeOperation = 'destination-in';
+  const mask = ctx.createRadialGradient(half, half, half * 0.1, half, half, half * 0.94);
+  mask.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  mask.addColorStop(0.62, 'rgba(255, 255, 255, 0.72)');
+  mask.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.needsUpdate = true;
+  cachedSmokePuffTexture = tex;
+  return tex;
 }
 
 /**
- * Create a military turbofan afterburner Mach-diamond plasma plume aft of the EJ200 nozzle (+Z).
+ * Shared volumetric soft-particle airflow & wind-tunnel smoke shader system.
  */
-function createAfterburnerPlume(zStart = 2.55, length = 1.75, radius = 0.42) {
-  const plume = new THREE.Group();
-  plume.position.set(0, 0.05, 0);
+function createVolumetricSmokeSystem(count, numStreams, evalParticleFn) {
+  const group = new THREE.Group();
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const alphas = new Float32Array(count);
+  const angles = new Float32Array(count);
 
-  const coreGeo = new THREE.CylinderGeometry(radius * 0.48, 0.02, length * 0.78, 32, 1, true);
-  coreGeo.rotateX(Math.PI / 2);
-  const coreMat = new THREE.MeshBasicMaterial({
-    color: 0xffc66e,
-    transparent: true,
-    opacity: 0.72,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const core = new THREE.Mesh(coreGeo, coreMat);
-  core.position.z = zStart + length * 0.39;
-
-  const outerGeo = new THREE.CylinderGeometry(radius * 0.85, radius * 0.14, length, 32, 1, true);
-  outerGeo.rotateX(Math.PI / 2);
-  const outerMat = new THREE.MeshBasicMaterial({
-    color: 0x60a5fa,
-    transparent: true,
-    opacity: 0.34,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const outer = new THREE.Mesh(outerGeo, outerMat);
-  outer.position.z = zStart + length * 0.5;
-
-  const diamonds = [];
-  for (let i = 0; i < 3; i++) {
-    const r = radius * 0.38 * (1 - i * 0.2);
-    const dGeo = new THREE.TorusGeometry(r, 0.02, 10, 32);
-    const dMat = new THREE.MeshBasicMaterial({
-      color: i === 0 ? 0xffdfb0 : 0xa78bfa,
-      transparent: true,
-      opacity: 0.62 - i * 0.14,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    const dMesh = new THREE.Mesh(dGeo, dMat);
-    dMesh.position.z = zStart + 0.34 + i * 0.42;
-    plume.add(dMesh);
-    diamonds.push(dMesh);
+  const perStream = Math.max(1, Math.ceil(count / numStreams));
+  const state = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const streamIdx = i % numStreams;
+    const slot = Math.floor(i / numStreams);
+    state[i] = {
+      streamIdx,
+      t: ((slot + Math.random() * 0.45) / perStream) % 1.0,
+      baseTheta: (streamIdx / numStreams) * Math.PI * 2 + (Math.random() - 0.5) * 0.12,
+      thetaOffset: 0,
+      radialFrac: 0.25 + ((streamIdx * 0.37 + Math.random() * 0.35) % 0.72),
+      speedMult: 0.90 + Math.random() * 0.20,
+      swirlMult: 0.90 + Math.random() * 0.20,
+      angle: Math.random() * Math.PI * 2,
+      spinRate: (Math.random() - 0.5) * 1.1,
+      phase: streamIdx * 0.8 + Math.random() * 1.2,
+      seed: i / count
+    };
   }
 
-  plume.add(outer, core);
-  plume.userData = { core, outer, diamonds };
-  return plume;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+  geo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: getSmokePuffTexture() },
+      uFocalScale: { value: 560.0 }
+    },
+    vertexShader: `
+      attribute float aSize;
+      attribute float aAlpha;
+      attribute float aAngle;
+      attribute vec3 aColor;
+      varying float vAlpha;
+      varying float vAngle;
+      varying vec3 vColor;
+      uniform float uFocalScale;
+      void main() {
+        vAlpha = aAlpha;
+        vAngle = aAngle;
+        vColor = aColor;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(aSize * (uFocalScale / max(1.0, -mvPosition.z)), 2.5, 138.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uTex;
+      varying float vAlpha;
+      varying float vAngle;
+      varying vec3 vColor;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        float c = cos(vAngle);
+        float s = sin(vAngle);
+        vec2 ruv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + vec2(0.5);
+        vec4 tex = texture2D(uTex, ruv);
+        float a = tex.a * vAlpha;
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(vColor, a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  group.add(points);
+
+  const cTmp = new THREE.Color();
+  const update = (dt, rpmScale, focalScale = 560.0) => {
+    mat.uniforms.uFocalScale.value = focalScale;
+    const drive = 0.22 + 0.78 * Math.min(2.4, Math.max(0.0, rpmScale));
+    for (let i = 0; i < count; i++) {
+      const p = state[i];
+      evalParticleFn(p, dt, drive, cTmp, i);
+      const i3 = i * 3;
+      positions[i3] = p.x;
+      positions[i3 + 1] = p.y;
+      positions[i3 + 2] = p.z;
+      colors[i3] = cTmp.r;
+      colors[i3 + 1] = cTmp.g;
+      colors[i3 + 2] = cTmp.b;
+      sizes[i] = p.size;
+      alphas[i] = p.alpha;
+      angles[i] = p.angle;
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.aColor.needsUpdate = true;
+    geo.attributes.aSize.needsUpdate = true;
+    geo.attributes.aAlpha.needsUpdate = true;
+    geo.attributes.aAngle.needsUpdate = true;
+  };
+
+  // Populate initial frame immediately so first render is never empty
+  update(0.016, 1.0, 560.0);
+  group.userData = { update, points };
+  return group;
+}
+
+/**
+ * GE90 volumetric swirling intake air, 10 coherent bypass smoke filaments, and trailing wake smoke.
+ */
+function createTurbofanSmokeSystem(isMobile) {
+  const count = isMobile ? 260 : 620;
+  const cIntake = new THREE.Color(0xedf5ff);
+  const cBypass = new THREE.Color(0xbfe0ff);
+  const cWake = new THREE.Color(0x94adc7);
+
+  return createVolumetricSmokeSystem(count, 10, (p, dt, drive, outColor) => {
+    const isBypass = p.seed < 0.70;
+    p.t = (p.t + dt * (isBypass ? 0.18 : 0.22) * p.speedMult * drive) % 1.0;
+    const t = p.t;
+    p.thetaOffset += dt * 0.45 * drive;
+    p.angle += dt * p.spinRate * drive;
+
+    // Helical twist accumulates downstream of fan plane (t > 0.16)
+    const swirlTurn = Math.max(0.0, t - 0.16) * (isBypass ? 2.45 : 3.2) * p.swirlMult;
+    const theta = p.baseTheta + swirlTurn + p.thetaOffset;
+
+    const z = -4.20 + t * (isBypass ? 10.0 : 10.2);
+    let r;
+    let eddy = 0;
+    if (isBypass) {
+      if (t < 0.20) {
+        const u = t / 0.20;
+        r = (1.56 - u * 0.36) * (0.42 + 0.58 * p.radialFrac);
+      } else if (t < 0.62) {
+        r = 0.85 + 0.53 * p.radialFrac;
+      } else {
+        const u = (t - 0.62) / 0.38;
+        r = (0.85 + 0.53 * p.radialFrac) * (1.0 + u * 0.36);
+        eddy = Math.sin(u * 8.0 + p.phase) * 0.14 * u;
+      }
+    } else {
+      if (t < 0.22) {
+        r = 0.52 * p.radialFrac;
+      } else if (t < 0.70) {
+        r = 0.20 + 0.34 * p.radialFrac;
+      } else {
+        const u = (t - 0.70) / 0.30;
+        r = 0.22 + 0.40 * p.radialFrac + u * 0.66;
+        eddy = Math.cos(u * 9.0 + p.phase) * 0.16 * u;
+      }
+    }
+
+    p.x = Math.cos(theta) * r + eddy;
+    p.y = Math.sin(theta) * r - eddy * 0.65;
+    p.z = z;
+
+    if (t < 0.24) {
+      outColor.copy(cIntake).lerp(cBypass, t / 0.24);
+    } else if (t < 0.64) {
+      outColor.copy(cBypass);
+    } else {
+      outColor.copy(cBypass).lerp(cWake, (t - 0.64) / 0.36);
+    }
+
+    p.size = (isBypass ? 0.28 : 0.34) + Math.pow(t, 1.2) * (isBypass ? 1.10 : 1.16);
+    const fadeIn = Math.min(1.0, t / 0.12);
+    const fadeOut = Math.pow(Math.max(0.0, 1.0 - t), 1.35);
+    p.alpha = fadeIn * fadeOut * (isBypass ? 0.36 : 0.40);
+  });
+}
+
+/**
+ * Eurojet EJ200 volumetric swirling intake air + realistic nozzle exhaust smoke wake (zero 2D cones/rings).
+ */
+function createEj200SmokeSystem(isMobile) {
+  const count = isMobile ? 260 : 620;
+  const cAir = new THREE.Color(0xeef5ff);
+  const cBypass = new THREE.Color(0xb6d6f8);
+  const cThroat = new THREE.Color(0xe4ecf5);
+  const cSmokeMid = new THREE.Color(0xa6b7cc);
+  const cSmokeTail = new THREE.Color(0x6b7d94);
+
+  return createVolumetricSmokeSystem(count, 8, (p, dt, drive, outColor) => {
+    const isExhaust = p.seed >= 0.42;
+    p.t = (p.t + dt * (isExhaust ? 0.27 : 0.21) * p.speedMult * drive) % 1.0;
+    const t = p.t;
+    p.thetaOffset += dt * (isExhaust ? 0.38 : 0.52) * drive;
+    p.angle += dt * p.spinRate * (isExhaust ? 1.35 : 0.95) * drive;
+
+    if (!isExhaust) {
+      // 8 coherent swirling intake & bypass air filaments around pointed Spinner (-3.0) through LPC (+2.8)
+      const swirlTurn = Math.max(0.0, t - 0.16) * 2.85 * p.swirlMult;
+      const theta = p.baseTheta + swirlTurn + p.thetaOffset;
+      const z = -4.10 + t * 7.50;
+      let r;
+      if (t < 0.18) {
+        const u = t / 0.18;
+        r = (0.76 - u * 0.22) * (0.36 + 0.64 * p.radialFrac);
+      } else if (t < 0.85) {
+        r = 0.24 + 0.38 * p.radialFrac;
+      } else {
+        const u = (t - 0.85) / 0.15;
+        r = (0.24 + 0.38 * p.radialFrac) * (1.0 + u * 0.26);
+      }
+      p.x = Math.cos(theta) * r;
+      p.y = Math.sin(theta) * r;
+      p.z = z;
+
+      outColor.copy(cAir).lerp(cBypass, Math.min(1.0, t * 1.25));
+      p.size = 0.20 + t * 0.36;
+      const fadeIn = Math.min(1.0, t / 0.12);
+      const fadeOut = Math.pow(Math.max(0.0, 1.0 - t), 1.35);
+      p.alpha = fadeIn * fadeOut * 0.34;
+    } else {
+      // Volumetric jet exhaust smoke plume trailing aft of variable nozzle (+2.80 -> +7.00)
+      const swirlTurn = t * 1.65 * p.swirlMult;
+      const theta = p.baseTheta + swirlTurn + p.thetaOffset;
+      const z = 2.80 + t * 4.20;
+      const spread = 0.16 + Math.pow(t, 1.15) * 0.78;
+      const r = (0.10 + p.radialFrac * 0.24) + spread * (0.35 + 0.65 * p.radialFrac);
+      const curlX = Math.sin(t * 9.5 + p.phase) * 0.18 * t;
+      const curlY = Math.cos(t * 8.5 + p.phase) * 0.18 * t;
+
+      p.x = Math.cos(theta) * r + curlX;
+      p.y = Math.sin(theta) * r + curlY;
+      p.z = z;
+
+      if (t < 0.36) {
+        outColor.copy(cThroat).lerp(cSmokeMid, t / 0.36);
+      } else {
+        outColor.copy(cSmokeMid).lerp(cSmokeTail, (t - 0.36) / 0.64);
+      }
+
+      p.size = 0.36 + Math.pow(t, 1.1) * 1.19;
+      const fadeIn = Math.min(1.0, t / 0.08);
+      const fadeOut = Math.pow(Math.max(0.0, 1.0 - t), 1.35);
+      p.alpha = fadeIn * fadeOut * 0.46;
+    }
+  });
 }
 
 /**
@@ -735,7 +948,7 @@ export function initAeroStudioViewport(config) {
     loadState.turbofan = 'loading';
     if (activeSubject === 'turbofan') showLoader(LOAD_LABELS.turbofan);
 
-    ge90FlowGroup = createTurbofanFlowRibbons();
+    ge90FlowGroup = createTurbofanSmokeSystem(isMobile);
     ge90FlowGroup.position.y = 0.05;
     turboGroup.add(ge90FlowGroup);
 
@@ -792,7 +1005,8 @@ export function initAeroStudioViewport(config) {
     loadState.ej200 = 'loading';
     if (activeSubject === 'ej200') showLoader(LOAD_LABELS.ej200);
 
-    ej200AfterburnerGroup = createAfterburnerPlume(2.65, 2.05, 0.56);
+    ej200AfterburnerGroup = createEj200SmokeSystem(isMobile);
+    ej200AfterburnerGroup.position.y = 0.05;
     ej200Group.add(ej200AfterburnerGroup);
 
     const ejLoader = new GLTFLoader();
@@ -1070,35 +1284,36 @@ export function initAeroStudioViewport(config) {
         slip.userData.ribbonGroup.rotation.z += dt * 3.8;
       });
 
-      // GE90: concentric axial rotation of real CATIA V5 Fan Rotor (Spinner + 22 Blades) & Core Rotors
+      const focalScale = Math.max(stage.clientHeight, 320) / (2.0 * Math.tan((camera.fov * Math.PI) / 360.0));
+
+      // GE90: concentric axial rotation of real CATIA V5 Fan Rotor (Spinner + 22 Blades) & Core Rotors + volumetric smoke
       const rpmScale = RPM_MODES[rpmIdx].scale;
-      if (turboGroup.visible && rpmScale > 0) {
-        if (ge90FanNode) {
-          ge90FanNode.rotation.y += dt * 3.2 * rpmScale;
-        }
-        if (ge90CoreRotorsNode) {
-          ge90CoreRotorsNode.rotation.y += dt * 5.2 * rpmScale;
+      if (turboGroup.visible) {
+        if (rpmScale > 0) {
+          if (ge90FanNode) {
+            ge90FanNode.rotation.y += dt * 3.2 * rpmScale;
+          }
+          if (ge90CoreRotorsNode) {
+            ge90CoreRotorsNode.rotation.y += dt * 5.2 * rpmScale;
+          }
         }
         if (ge90FlowGroup && ge90FlowGroup.visible) {
-          ge90FlowGroup.rotation.z -= dt * 0.45 * rpmScale;
+          ge90FlowGroup.userData.update(dt, Math.max(rpmScale, 0.15), focalScale);
         }
       }
 
-      // Eurojet EJ200: concentric axial rotation + Mach-diamond afterburner shimmer
-      if (ej200Group.visible && rpmScale > 0) {
-        if (ej200FanNode) {
-          ej200FanNode.rotation.y += dt * 3.8 * rpmScale;
-        }
-        if (ej200CoreRotorsNode) {
-          ej200CoreRotorsNode.rotation.y += dt * 6.0 * rpmScale;
+      // Eurojet EJ200: concentric axial rotation + volumetric swirling air & exhaust smoke
+      if (ej200Group.visible) {
+        if (rpmScale > 0) {
+          if (ej200FanNode) {
+            ej200FanNode.rotation.y += dt * 3.8 * rpmScale;
+          }
+          if (ej200CoreRotorsNode) {
+            ej200CoreRotorsNode.rotation.y += dt * 6.0 * rpmScale;
+          }
         }
         if (ej200AfterburnerGroup && ej200AfterburnerGroup.visible) {
-          const pulse = 1.0 + 0.045 * Math.sin(clock.elapsedTime * 14.0);
-          ej200AfterburnerGroup.userData.core.scale.set(pulse, 1.0, 1.0 + 0.06 * Math.sin(clock.elapsedTime * 11.0));
-          ej200AfterburnerGroup.userData.diamonds.forEach((d, idx) => {
-            const dp = 1.0 + 0.08 * Math.sin(clock.elapsedTime * 13.0 - idx * 1.4);
-            d.scale.set(dp, dp, 1.0);
-          });
+          ej200AfterburnerGroup.userData.update(dt, Math.max(rpmScale, 0.15), focalScale);
         }
       }
     }
