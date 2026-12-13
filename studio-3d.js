@@ -295,6 +295,9 @@ export function initAeroStudioViewport(config) {
   if (!stage) return null;
 
   const scene = new THREE.Scene();
+  const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
+  stage.style.touchAction = 'none';
+
   const camera = new THREE.PerspectiveCamera(
     38,
     Math.max(stage.clientWidth, 1) / Math.max(stage.clientHeight, 1),
@@ -303,17 +306,18 @@ export function initAeroStudioViewport(config) {
   );
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobile,
     alpha: true,
-    preserveDrawingBuffer: true,
     powerPreference: 'high-performance'
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const baseDpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.2 : 1.75);
+  renderer.setPixelRatio(baseDpr);
   renderer.setSize(stage.clientWidth, stage.clientHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.18;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.style.touchAction = 'none';
   stage.insertBefore(renderer.domElement, stage.firstChild);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -332,15 +336,30 @@ export function initAeroStudioViewport(config) {
   controls.autoRotateSpeed = 0.65;
   controls.target.set(0, 0.1, 0);
 
+  controls.addEventListener('start', () => {
+    window.dispatchEvent(new Event('aero-3d-interact-start'));
+    if (isMobile) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.9));
+    }
+  });
+  controls.addEventListener('end', () => {
+    window.dispatchEvent(new Event('aero-3d-interact-end'));
+    if (isMobile) {
+      renderer.setPixelRatio(baseDpr);
+    }
+  });
+
   // Studio 3-Point + Aerodynamic Rim Lighting Rig (Current Dark theme)
   const hemi = new THREE.HemisphereLight(0xdbeafe, 0x090e1a, 0.72);
   scene.add(hemi);
 
   const keyLight = new THREE.DirectionalLight(0xf8fafc, 2.5);
   keyLight.position.set(9, 13, 9);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
-  keyLight.shadow.bias = -0.0005;
+  keyLight.castShadow = !isMobile;
+  if (!isMobile) {
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0005;
+  }
   scene.add(keyLight);
 
   const rimLight = new THREE.DirectionalLight(0x60a5fa, 2.0);
@@ -386,77 +405,73 @@ export function initAeroStudioViewport(config) {
   floorGroup.add(telemetryRing);
   scene.add(floorGroup);
 
-  // Shared PBR Material Library (DoubleSide ensures zero thin-shell backface culling)
+  // Shared PBR Material Library (lightweight MeshStandardMaterial on mobile; Physical clearcoat on desktop)
+  const makeSurfaceMat = (opts, clearcoat = 0, clearcoatRoughness = 0.2) =>
+    isMobile
+      ? new THREE.MeshStandardMaterial(opts)
+      : new THREE.MeshPhysicalMaterial({ ...opts, clearcoat, clearcoatRoughness });
+
   const atrMaterials = {
-    solid: new THREE.MeshPhysicalMaterial({
+    solid: makeSurfaceMat({
       color: 0xdce6f2,
       metalness: 0.76,
       roughness: 0.26,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.22,
       side: THREE.DoubleSide
-    }),
-    carbon: new THREE.MeshPhysicalMaterial({
+    }, 0.35, 0.22),
+    carbon: makeSurfaceMat({
       color: 0x1e293b,
       metalness: 0.62,
       roughness: 0.34,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.18,
       side: THREE.DoubleSide
-    }),
+    }, 0.55, 0.18),
     wireframe: new THREE.MeshStandardMaterial({
       color: 0x60a5fa,
       metalness: 0.25,
       roughness: 0.35,
       wireframe: true
     }),
-    xray: new THREE.MeshPhysicalMaterial({
+    xray: makeSurfaceMat({
       color: 0x38bdf8,
       metalness: 0.12,
-      roughness: 0.12,
+      roughness: 0.14,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.34,
       depthWrite: false,
       side: THREE.DoubleSide
     })
   };
 
   const turboMaterials = {
-    nacelle: new THREE.MeshPhysicalMaterial({
+    nacelle: makeSurfaceMat({
       color: 0xd6e1ee,
       metalness: 0.82,
       roughness: 0.22,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.16,
       side: THREE.DoubleSide
-    }),
-    fanTitanium: new THREE.MeshPhysicalMaterial({
+    }, 0.45, 0.16),
+    fanTitanium: makeSurfaceMat({
       color: 0x4f6179,
       metalness: 0.86,
       roughness: 0.22,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.14,
       side: THREE.DoubleSide
-    }),
-    coreRotor: new THREE.MeshPhysicalMaterial({
+    }, 0.5, 0.14),
+    coreRotor: makeSurfaceMat({
       color: 0xc9b48f,
       metalness: 0.88,
       roughness: 0.24,
       side: THREE.DoubleSide
     }),
-    coreStatic: new THREE.MeshPhysicalMaterial({
+    coreStatic: makeSurfaceMat({
       color: 0x8ea0b6,
       metalness: 0.88,
       roughness: 0.26,
       side: THREE.DoubleSide
     }),
-    carbon: new THREE.MeshPhysicalMaterial({
+    carbon: makeSurfaceMat({
       color: 0x1e293b,
       metalness: 0.60,
       roughness: 0.34,
-      clearcoat: 0.45,
       side: THREE.DoubleSide
-    })
+    }, 0.45, 0.22)
   };
 
   // Scene Containers
@@ -520,6 +535,12 @@ export function initAeroStudioViewport(config) {
     const bank = CAM_PRESETS[activeSubject] || CAM_PRESETS.atr72;
     const preset = bank[presetName] || bank.hero;
     camera.position.copy(preset.pos);
+    // Pull back slightly on portrait / narrow mobile viewports so long wingspans & engine casings never crop at side edges
+    const aspect = Math.max(stage.clientWidth, 1) / Math.max(stage.clientHeight, 1);
+    if (aspect < 1.15) {
+      const pull = Math.min(1.65, 1.15 / Math.max(aspect, 0.72));
+      camera.position.sub(preset.target).multiplyScalar(pull).add(preset.target);
+    }
     controls.target.copy(preset.target);
     controls.update();
   }
@@ -618,16 +639,102 @@ export function initAeroStudioViewport(config) {
     applyCameraPreset('hero');
   }
 
-  // Load ANSYS CFD Actuator-Disk Contours for ATR 72-600
-  if ((sceneType === 'atr72' || sceneType === 'hybrid') && diskMapUrl) {
+  // Lazy on-demand asset loading per subject (prevents downloading ~21 MB upfront)
+  const loadState = { atr72: 'idle', turbofan: 'idle', ej200: 'idle' };
+  const LOAD_LABELS = {
+    atr72: 'Loading ATR 72-600 3D CAD Studio…',
+    turbofan: 'Loading Complete CATIA V5 GE90 Assembly…',
+    ej200: 'Loading Complete CATIA V5 Eurojet EJ200…'
+  };
+  let nearViewport = !('IntersectionObserver' in window);
+  let diskStarted = false;
+
+  function showLoader(msg) {
+    if (statusEl && msg) statusEl.textContent = msg;
+    if (loadingEl) loadingEl.classList.remove('hidden');
+  }
+
+  function hideLoader() {
+    if (loadingEl) loadingEl.classList.add('hidden');
+  }
+
+  function ensureDiskTextures() {
+    if (diskStarted || !diskMapUrl) return;
+    diskStarted = true;
     loadActuatorDiskTextures(diskMapUrl, texSet => {
       diskTextures = texSet;
       applySlipstreamMode(slipstreamMode);
     });
   }
 
-  // Load real CATIA V5 GE90 Assembly GLB
-  if ((sceneType === 'turbofan' || sceneType === 'hybrid') && ge90Url) {
+  function ensureAtrLoaded() {
+    if (!stlUrl) {
+      loadState.atr72 = 'error';
+      return;
+    }
+    if (loadState.atr72 !== 'idle') return;
+    loadState.atr72 = 'loading';
+    ensureDiskTextures();
+    if (activeSubject === 'atr72') showLoader(LOAD_LABELS.atr72);
+
+    const loader = new STLLoader();
+    loader.load(
+      stlUrl,
+      geometry => {
+        geometry.computeBoundingBox();
+        const box = geometry.boundingBox;
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scaleFactor = 8.4 / maxDim;
+        geometry.translate(-center.x, -center.y, -center.z);
+        geometry.scale(scaleFactor, scaleFactor, scaleFactor);
+
+        // Fix inverted STL inward winding before computing smooth outward normals
+        ensureOutwardNormals(geometry);
+
+        atrMesh = new THREE.Mesh(geometry, atrMaterials.solid);
+        atrMesh.rotation.x = -Math.PI / 2;
+        atrMesh.position.y = 0.2;
+        atrMesh.castShadow = !isMobile;
+        atrMesh.receiveShadow = !isMobile;
+        atrGroup.add(atrMesh);
+
+        // Attach twin actuator disks at exact CATIA V5 coordinates (X = ±1.278, Y = -0.082, Z = 1.44)
+        slipLeft = createPropSlipstream(-1.28, -0.08, 1.44, 3.8, 0.62, 1);
+        slipRight = createPropSlipstream(1.28, -0.08, 1.44, 3.8, 0.62, 1);
+        atrGroup.add(slipLeft, slipRight);
+        applySlipstreamMode(slipstreamMode);
+
+        loadState.atr72 = 'loaded';
+        if (activeSubject === 'atr72') hideLoader();
+      },
+      xhr => {
+        if (activeSubject === 'atr72' && xhr.total > 0 && statusEl) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          statusEl.textContent = `Loading ATR 72-600 3D CAD Studio (${pct}%)…`;
+        }
+      },
+      err => {
+        console.error('STL load error:', err);
+        loadState.atr72 = 'error';
+        if (activeSubject === 'atr72') showLoader('Unable to load 3D STL geometry.');
+      }
+    );
+  }
+
+  function ensureGe90Loaded() {
+    if (!ge90Url) {
+      loadState.turbofan = 'error';
+      return;
+    }
+    if (loadState.turbofan !== 'idle') return;
+    loadState.turbofan = 'loading';
+    if (activeSubject === 'turbofan') showLoader(LOAD_LABELS.turbofan);
+
     ge90FlowGroup = createTurbofanFlowRibbons();
     ge90FlowGroup.position.y = 0.05;
     turboGroup.add(ge90FlowGroup);
@@ -659,27 +766,32 @@ export function initAeroStudioViewport(config) {
 
         applyGe90Appearance();
         turboGroup.add(model);
-        if (sceneType === 'turbofan' && loadingEl) {
-          loadingEl.classList.add('hidden');
-        }
+        loadState.turbofan = 'loaded';
+        if (activeSubject === 'turbofan') hideLoader();
       },
       xhr => {
-        if (sceneType === 'turbofan' && xhr.total > 0 && statusEl) {
+        if (activeSubject === 'turbofan' && xhr.total > 0 && statusEl) {
           const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
           statusEl.textContent = `Loading Complete CATIA V5 GE90 Assembly (${pct}%)…`;
         }
       },
       err => {
         console.error('GE90 GLB load error:', err);
-        if (sceneType === 'turbofan' && statusEl) {
-          statusEl.textContent = 'Unable to load GE90 3D assembly.';
-        }
+        loadState.turbofan = 'error';
+        if (activeSubject === 'turbofan') showLoader('Unable to load GE90 3D assembly.');
       }
     );
   }
 
-  // Load real CATIA V5 Eurojet EJ200 Assembly GLB
-  if ((sceneType === 'ej200' || sceneType === 'hybrid') && ej200Url) {
+  function ensureEj200Loaded() {
+    if (!ej200Url) {
+      loadState.ej200 = 'error';
+      return;
+    }
+    if (loadState.ej200 !== 'idle') return;
+    loadState.ej200 = 'loading';
+    if (activeSubject === 'ej200') showLoader(LOAD_LABELS.ej200);
+
     ej200AfterburnerGroup = createAfterburnerPlume(2.65, 2.05, 0.56);
     ej200Group.add(ej200AfterburnerGroup);
 
@@ -709,72 +821,38 @@ export function initAeroStudioViewport(config) {
 
         applyGe90Appearance();
         ej200Group.add(model);
-        if (sceneType === 'ej200' && loadingEl) {
-          loadingEl.classList.add('hidden');
-        }
+        loadState.ej200 = 'loaded';
+        if (activeSubject === 'ej200') hideLoader();
       },
       xhr => {
-        if (sceneType === 'ej200' && xhr.total > 0 && statusEl) {
+        if (activeSubject === 'ej200' && xhr.total > 0 && statusEl) {
           const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
           statusEl.textContent = `Loading Complete CATIA V5 Eurojet EJ200 (${pct}%)…`;
         }
       },
       err => {
         console.error('EJ200 GLB load error:', err);
-        if (sceneType === 'ej200' && statusEl) {
-          statusEl.textContent = 'Unable to load EJ200 3D assembly.';
-        }
+        loadState.ej200 = 'error';
+        if (activeSubject === 'ej200') showLoader('Unable to load EJ200 3D assembly.');
       }
     );
   }
 
-  // Load ATR 72-600 STL with automatic signed-volume outward normal fix
-  if ((sceneType === 'atr72' || sceneType === 'hybrid') && stlUrl) {
-    const loader = new STLLoader();
-    loader.load(
-      stlUrl,
-      geometry => {
-        geometry.computeBoundingBox();
-        const box = geometry.boundingBox;
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-
-        const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scaleFactor = 8.4 / maxDim;
-        geometry.translate(-center.x, -center.y, -center.z);
-        geometry.scale(scaleFactor, scaleFactor, scaleFactor);
-
-        // Fix inverted STL inward winding before computing smooth outward normals
-        ensureOutwardNormals(geometry);
-
-        atrMesh = new THREE.Mesh(geometry, atrMaterials.solid);
-        atrMesh.rotation.x = -Math.PI / 2;
-        atrMesh.position.y = 0.2;
-        atrMesh.castShadow = true;
-        atrMesh.receiveShadow = true;
-        atrGroup.add(atrMesh);
-
-        // Attach twin actuator disks at exact CATIA V5 coordinates (X = ±1.278, Y = -0.082, Z = 1.44)
-        slipLeft = createPropSlipstream(-1.28, -0.08, 1.44, 3.8, 0.62, 1);
-        slipRight = createPropSlipstream(1.28, -0.08, 1.44, 3.8, 0.62, 1);
-        atrGroup.add(slipLeft, slipRight);
-        applySlipstreamMode(slipstreamMode);
-
-        if (loadingEl) loadingEl.classList.add('hidden');
-      },
-      xhr => {
-        if (xhr.total > 0 && statusEl) {
-          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
-          statusEl.textContent = `Loading ATR 72-600 3D CAD Studio (${pct}%)…`;
-        }
-      },
-      err => {
-        console.error('STL load error:', err);
-        if (statusEl) statusEl.textContent = 'Unable to load 3D STL geometry.';
-      }
-    );
+  function syncSubjectLoading() {
+    if (stage.offsetParent === null) return;
+    const state = loadState[activeSubject];
+    if (state === 'loaded') {
+      hideLoader();
+      return;
+    }
+    if (state === 'loading') {
+      showLoader(LOAD_LABELS[activeSubject]);
+      return;
+    }
+    if (!nearViewport) return;
+    if (activeSubject === 'turbofan') ensureGe90Loaded();
+    else if (activeSubject === 'ej200') ensureEj200Loaded();
+    else ensureAtrLoaded();
   }
 
   setSubjectVisibility();
@@ -880,7 +958,9 @@ export function initAeroStudioViewport(config) {
       card.querySelectorAll('[data-studio-subject]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       activeSubject = btn.dataset.studioSubject;
+      nearViewport = true;
       setSubjectVisibility();
+      syncSubjectLoading();
       const badgeEl = card.querySelector('[data-studio-badge]');
       if (badgeEl) {
         badgeEl.innerHTML =
@@ -926,7 +1006,7 @@ export function initAeroStudioViewport(config) {
     });
   }
 
-  const ro = new ResizeObserver(() => {
+  const resizeRenderer = () => {
     const w = stage.clientWidth;
     const h = stage.clientHeight;
     if (w > 0 && h > 0) {
@@ -934,24 +1014,50 @@ export function initAeroStudioViewport(config) {
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     }
-  });
+  };
+  const ro = new ResizeObserver(resizeRenderer);
   ro.observe(stage);
 
-  let isVisible = true;
+  let isVisible = !('IntersectionObserver' in window);
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(
+    const loadObserver = new IntersectionObserver(
+      entries => {
+        if (entries.some(e => e.isIntersecting) && stage.offsetParent !== null) {
+          nearViewport = true;
+          syncSubjectLoading();
+        }
+      },
+      { threshold: 0.01, rootMargin: '140px' }
+    );
+    loadObserver.observe(stage);
+
+    const renderObserver = new IntersectionObserver(
       entries => {
         isVisible = entries[0]?.isIntersecting ?? true;
       },
-      { threshold: 0.05 }
+      { threshold: 0.01, rootMargin: '40px' }
     );
-    io.observe(stage);
+    renderObserver.observe(stage);
+  } else {
+    syncSubjectLoading();
   }
+
+  window.addEventListener('aero-visibility-change', () => {
+    if (stage.offsetParent !== null) {
+      resizeRenderer();
+      const rect = stage.getBoundingClientRect();
+      if (rect.top < window.innerHeight + 160 && rect.bottom > -160) {
+        nearViewport = true;
+        isVisible = true;
+        syncSubjectLoading();
+      }
+    }
+  });
 
   const clock = new THREE.Clock();
   function renderLoop() {
     requestAnimationFrame(renderLoop);
-    if (!isVisible) return;
+    if (!isVisible || document.hidden || stage.offsetParent === null) return;
 
     const dt = Math.min(clock.getDelta(), 0.05);
     controls.update();

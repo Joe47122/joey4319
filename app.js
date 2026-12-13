@@ -16,12 +16,16 @@
     canvas.id = 'airflow-canvas';
     document.body.prepend(canvas);
   }
+  const isMobileViewport = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
   const ctx = canvas.getContext('2d');
-  let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let W = 0, H = 0, dpr = isMobileViewport ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
-  const NUM_LINES = 16;
-  const NUM_NODES = 34;
+  const NUM_LINES = isMobileViewport ? 9 : 16;
+  const NUM_NODES = isMobileViewport ? 20 : 34;
   let lines = [];
+  let is3DInteracting = false;
+  window.addEventListener('aero-3d-interact-start', () => { is3DInteracting = true; });
+  window.addEventListener('aero-3d-interact-end', () => { is3DInteracting = false; });
 
   // Authentic 1969 NASA Apollo 11 Human Mission Control Recording ("Houston, Tranquility Base here. The Eagle has landed.")
   // Plays once on the first landing every time the SpaceX rocket appears (whether via page reload or switching aircraft).
@@ -156,7 +160,7 @@
 
     const cycleBtn = document.createElement('button');
     cycleBtn.type = 'button';
-    cycleBtn.className = 'liquid-btn sm uav-toggle-btn';
+    cycleBtn.className = 'liquid-btn sm uav-toggle-btn uav-cycle-btn';
     cycleBtn.style.padding = '7px 10px';
     cycleBtn.title = 'Switch aircraft (UAV · Rocket · Helicopter · Quad Drone · Commercial Airliner)';
     cycleBtn.innerHTML = '<span>↻</span>';
@@ -787,7 +791,12 @@
   }
 
   let t = 0;
-  function animate() {
+  let lastAirflowFrame = 0;
+  function animate(now = 0) {
+    requestAnimationFrame(animate);
+    if (document.hidden || is3DInteracting) return;
+    if (isMobileViewport && now - lastAirflowFrame < 32) return;
+    lastAirflowFrame = now;
     t += 1;
     ctx.clearRect(0, 0, W, H);
 
@@ -1118,21 +1127,115 @@
       drawAircraft(ctx, currentCraft.id, t, drone.bank);
       ctx.restore();
     }
-
-    requestAnimationFrame(animate);
   }
 
   window.addEventListener('resize', buildLines);
   buildLines();
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    animate();
+    requestAnimationFrame(animate);
+  }
+
+  /* ------------------------------------------------------------
+     1B. PROCEDURAL APPLE-STYLE REFRACTIVE LIQUID GLASS SVG FILTERS
+     Generates a smooth convex bezel displacement map so desktop
+     Chromium backdrop-filter optically bends & splits RGB edges.
+     ------------------------------------------------------------ */
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const supportsFineHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const isDesktopChromium =
+    !isMobileViewport &&
+    !prefersReducedMotion &&
+    /Chrome|Edg/.test(navigator.userAgent) &&
+    !/Firefox/.test(navigator.userAgent);
+
+  if (isDesktopChromium && !document.getElementById('liquid-glass-svg-defs')) {
+    try {
+      const makeSdfDispMap = (w, h, radius, bezelPx) => {
+        const mapCanvas = document.createElement('canvas');
+        mapCanvas.width = w;
+        mapCanvas.height = h;
+        const mCtx = mapCanvas.getContext('2d');
+        const imgData = mCtx.createImageData(w, h);
+        const d = imgData.data;
+
+        const halfW = w * 0.5;
+        const halfH = h * 0.5;
+        const r = Math.min(radius, halfW - 1, halfH - 1);
+        const sdf = (px, py) => {
+          const qx = Math.abs(px - halfW) - (halfW - r);
+          const qy = Math.abs(py - halfH) - (halfH - r);
+          const outD = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+          const inD = Math.min(Math.max(qx, qy), 0);
+          return -(outD + inD - r);
+        };
+
+        for (let y = 0; y < h; y++) {
+          const py = y + 0.5;
+          for (let x = 0; x < w; x++) {
+            const px = x + 0.5;
+            const sd = sdf(px, py);
+            let dx = 0;
+            let dy = 0;
+            if (sd > 0 && sd < bezelPx) {
+              const t = sd / bezelPx;
+              const nxx = sdf(px + 1.0, py) - sdf(px - 1.0, py);
+              const nyy = sdf(px, py + 1.0) - sdf(px, py - 1.0);
+              const nlen = Math.hypot(nxx, nyy) || 1;
+              const nx = nxx / nlen;
+              const ny = nyy / nlen;
+              const u = 1 - t;
+              const slope = u / Math.sqrt(Math.max(0.08, 1 - u * u));
+              const edgeFade = Math.min(1, sd / 1.5);
+              const mag = Math.min(1, slope * 0.62) * edgeFade;
+              dx = nx * mag;
+              dy = ny * mag;
+            }
+            const idx = (y * w + x) * 4;
+            d[idx] = Math.max(0, Math.min(255, Math.round(128 + dx * 127)));
+            d[idx + 1] = Math.max(0, Math.min(255, Math.round(128 + dy * 127)));
+            d[idx + 2] = 0;
+            d[idx + 3] = 255;
+          }
+        }
+        mCtx.putImageData(imgData, 0, 0);
+        return mapCanvas.toDataURL('image/png');
+      };
+
+      const pillMap = makeSdfDispMap(256, 64, 31, 16);
+      const roundMap = makeSdfDispMap(128, 128, 63, 26);
+      const cardMap = makeSdfDispMap(256, 256, 28, 30);
+
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.id = 'liquid-glass-svg-defs';
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.cssText = 'position:fixed;width:0;height:0;overflow:hidden;pointer-events:none;';
+
+      const buildGlassFilter = (id, mapUrl, scales, blurStd) => `
+        <filter id="${id}" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="${blurStd}" result="soft"/>
+          <feImage href="${mapUrl}" preserveAspectRatio="none" result="dispMap"/>
+          <feDisplacementMap in="soft" in2="dispMap" scale="${scales[0]}" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
+          <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chanR"/>
+          <feDisplacementMap in="soft" in2="dispMap" scale="${scales[1]}" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
+          <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chanG"/>
+          <feDisplacementMap in="soft" in2="dispMap" scale="${scales[2]}" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
+          <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="chanB"/>
+          <feBlend in="chanR" in2="chanG" mode="screen" result="rg"/>
+          <feBlend in="rg" in2="chanB" mode="screen" result="rgbOut"/>
+        </filter>`;
+
+      svg.innerHTML = `<defs>${buildGlassFilter('lg-refract-pill', pillMap, [28, 24, 20], 0.25)}${buildGlassFilter('lg-refract-round', roundMap, [26, 22, 18], 0.2)}${buildGlassFilter('lg-refract-card', cardMap, [22, 18.5, 15], 0.45)}</defs>`;
+      document.body.appendChild(svg);
+      document.documentElement.classList.add('has-svg-refract');
+    } catch (_) {}
   }
 
   /* ------------------------------------------------------------
      2. GPU-COMPOSITED LIQUID-GLASS SPECULAR TRACKING (NO PARENT CSS VAR RECALC)
      ------------------------------------------------------------ */
-  const supportsFineHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   if (supportsFineHover && !prefersReducedMotion) {
     document.querySelectorAll('.liquid-glass').forEach(card => {
@@ -1221,6 +1324,19 @@
         document.querySelectorAll('[data-cat]').forEach(card => {
           card.style.display = (cat === 'all' || card.dataset.cat === cat) ? '' : 'none';
         });
+        window.dispatchEvent(new Event('aero-visibility-change'));
+      });
+    });
+  });
+
+  // Sliding pill on 3D Studio subject / casing toggle tabs
+  document.querySelectorAll('.studio-subject-tabs').forEach(bar => {
+    const controller = attachSlidingPill(bar, '.studio-tab-btn', '.studio-tab-btn.active');
+    bar.querySelectorAll('.studio-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        bar.querySelectorAll('.studio-tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (controller) controller.moveTo(btn, false);
       });
     });
   });
@@ -1427,7 +1543,21 @@
       }
     }
 
+    let isPanoramaVisible = true;
+    const panoramaRoot = arcTrack.closest('.hero-panorama') || arcTrack;
+    if ('IntersectionObserver' in window) {
+      const pObs = new IntersectionObserver(
+        entries => {
+          isPanoramaVisible = entries[0]?.isIntersecting ?? true;
+        },
+        { threshold: 0.01 }
+      );
+      pObs.observe(panoramaRoot);
+    }
+
     function animatePanorama() {
+      requestAnimationFrame(animatePanorama);
+      if (!isPanoramaVisible || document.hidden || is3DInteracting) return;
       if (!isDragging) {
         if (Math.abs(momentumVel) > 0.00018) {
           // Apple exponential-decay momentum handoff
@@ -1440,7 +1570,6 @@
         }
       }
       renderPanoramaFrame();
-      requestAnimationFrame(animatePanorama);
     }
 
     renderPanoramaFrame();
