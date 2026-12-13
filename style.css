@@ -1261,10 +1261,11 @@ section.sec, .section {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px;
+  gap: 4px;
+  padding: 4px 6px;
+  max-width: calc(100% - 20px);
   border-radius: 999px;
-  background: rgba(7, 10, 18, 0.82);
+  background: rgba(7, 10, 18, 0.84);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -1277,8 +1278,9 @@ section.sec, .section {
   background: transparent;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  padding: 6px 12px;
+  font-size: 0.7rem;
+  padding: 5px 10px;
+  white-space: nowrap;
   border-radius: 999px;
   cursor: pointer;
   transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 120ms var(--ease-out);
@@ -1560,5 +1562,92 @@ section.sec, .section {
   .result-list li {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+}
+
+/* ============================================================
+   AERO 3D STUDIO & LIVE CAD INSPECTION VIEWPORT
+   ============================================================ */
+section.sec,
+#aero-studio,
+#turbofan-studio,
+#atr72-3d-card {
+  scroll-margin-top: 88px;
+}
+.studio-stage-tall {
+  height: 520px;
+}
+.studio-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 12, 22, 0.72);
+}
+.studio-subject-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.studio-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.studio-tab-btn.active {
+  color: var(--ink);
+  background: rgba(var(--accent-rgb), 0.22);
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+.studio-tab-btn:hover {
+  color: var(--ink);
+}
+.studio-ctrl-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+}
+.studio-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+@media (max-width: 768px) {
+  .studio-stage-tall {
+    height: 410px;
+  }
+  .cad-viewer-controls {
+    width: calc(100% - 20px);
+    border-radius: 16px;
+    padding: 6px;
+    gap: 4px;
+  }
+  .cad-ctrl-btn {
+    font-size: 0.68rem;
+    padding: 5px 9px;
+  }
+  .studio-ctrl-divider {
+    display: none;
   }
 }

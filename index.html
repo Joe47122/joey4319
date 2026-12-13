@@ -138,6 +138,68 @@
     </div>
   </div>
 
+  <section class="sec" id="aero-studio">
+    <div class="wrap">
+      <div class="sec-head" style="margin-bottom: 20px;">
+        <div>
+          <span class="sec-tag">Interactive 3D Aero Studio &middot; CATIA V5 CAD</span>
+          <h2>Live 3D Airframe &amp; Propulsion Inspection</h2>
+        </div>
+        <span class="studio-preview-pill"><span class="pulse-dot"></span> Interactive WebGL PBR Studio</span>
+      </div>
+
+      <div class="cad-viewer-card liquid-glass" id="home-studio-card">
+        <div class="studio-header-bar">
+          <div class="studio-subject-tabs" role="tablist" aria-label="3D Studio Subject">
+            <button type="button" class="studio-tab-btn active" data-studio-subject="atr72">ATR 72-600 CAD + CFD Disks</button>
+            <button type="button" class="studio-tab-btn" data-studio-subject="turbofan">GE90 Turbofan (CATIA V5)</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span data-only-subject="atr72" style="display:inline-flex; gap:4px; flex-wrap:wrap;">
+              <button type="button" class="cad-ctrl-btn active" data-slipstream="oei">OEI Climb (Active + Feathered)</button>
+              <button type="button" class="cad-ctrl-btn" data-slipstream="symmetric">Symmetric Take-Off</button>
+              <button type="button" class="cad-ctrl-btn" data-slipstream="off">Clean Airframe</button>
+            </span>
+            <span data-only-subject="turbofan" style="display:none; gap:4px; flex-wrap:wrap;">
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="fan-rpm">Fan: Cruise (1&times;)</button>
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="cutaway">Casings: X-Ray</button>
+              <button type="button" class="cad-ctrl-btn active" data-cad-action="flow">Bypass Flow</button>
+            </span>
+            <span class="studio-ctrl-divider"></span>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="nose">Front</button>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="top">Alternate View</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="snapshot">Save PNG</button>
+          </div>
+        </div>
+        <div class="cad-viewer-stage studio-stage-tall" id="home-3d-stage" data-stl="assets/atr72-model.stl?v=2">
+          <div class="cad-viewer-loading" id="home-3d-loading">
+            <span class="pulse-dot"></span>
+            <span id="home-3d-status">Initializing Interactive 3D Aerospace Studio&hellip;</span>
+          </div>
+          <div class="cad-viewer-hud-top">
+            <span class="cad-viewer-badge" data-studio-badge><span class="pulse-dot"></span> Live 3D CAD &middot; ATR 72-600 + CFD Actuator Disks</span>
+            <span class="cad-viewer-badge" style="color: var(--muted);">Drag to orbit &middot; Scroll to zoom</span>
+          </div>
+          <div class="cad-viewer-controls" role="toolbar" aria-label="Home 3D studio controls">
+            <button type="button" class="cad-ctrl-btn active" data-cad-mode="solid">Brushed Titanium</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="carbon">Dark Carbon</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="wireframe">Wireframe</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="xray">X-Ray Aero</button>
+            <span class="studio-ctrl-divider"></span>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="lighting">Light: Studio PBR</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-action="spin">Auto-Spin</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="reset">Reset</button>
+          </div>
+        </div>
+        <div class="cad-viewer-caption">
+          <span>Switch live between the CATIA V5 ATR 72-600 airframe with ANSYS CFD swirl-velocity actuator disks and the complete rotating-fan GE90 High-Bypass Turbofan assembly.</span>
+          <a class="accent-text" href="cad-portfolio.html#turbofan-studio" style="text-decoration:none;">Inspect Full CAD Gallery &nearr;</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="sec" id="projects">
     <div class="wrap">
       <div class="sec-head">
@@ -390,5 +452,27 @@
 </div>
 
 <script src="app.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import { initAeroStudioViewport } from './studio-3d.js';
+
+initAeroStudioViewport({
+  stage: document.getElementById('home-3d-stage'),
+  loadingEl: document.getElementById('home-3d-loading'),
+  statusEl: document.getElementById('home-3d-status'),
+  sceneType: 'hybrid',
+  stlUrl: 'assets/atr72-model.stl?v=2',
+  ge90Url: 'assets/ge90-assembly.glb?v=4',
+  diskMapUrl: 'assets/atr72-disk-distributions.png',
+  defaultCutaway: true
+});
+</script>
 </body>
 </html>

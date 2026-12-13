@@ -1,0 +1,848 @@
+/**
+ * Aero 3D Studio & Live CAD Inspection Engine
+ * - ATR 72-600 CATIA V5 STL with automated outward-normal correction (fixing inverted CAD winding)
+ *   and real ANSYS Fluent CFD actuator-disk contour textures (Inactive Dark-Blue vs. Active Swirl).
+ * - Complete CATIA V5 GE90 High-Bypass Turbofan GLB with concentric axial rotation
+ *   of the Spinner + 22 Wide-Chord Fan Blades and LPC/HPC/HPT rotors, X-Ray/Open-Core cutaway,
+ *   and full combustor + LPT + exhaust tail cone geometry.
+ */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/**
+ * Verify and fix closed/STL triangle winding so normals always point outward.
+ * Prevents the "hollowed-out / inside-out" artifact when CAD STLs export inward winding.
+ */
+function ensureOutwardNormals(geometry) {
+  const pos = geometry.attributes.position;
+  if (!pos) return;
+  const arr = pos.array;
+  let signedVol = 0;
+  for (let i = 0; i < arr.length; i += 9) {
+    const x1 = arr[i], y1 = arr[i + 1], z1 = arr[i + 2];
+    const x2 = arr[i + 3], y2 = arr[i + 4], z2 = arr[i + 5];
+    const x3 = arr[i + 6], y3 = arr[i + 7], z3 = arr[i + 8];
+    signedVol +=
+      (x1 * (y2 * z3 - y3 * z2) +
+        y1 * (z2 * x3 - z3 * x2) +
+        z1 * (x2 * y3 - x3 * y2)) /
+      6.0;
+  }
+  if (signedVol < 0) {
+    for (let i = 0; i < arr.length; i += 9) {
+      const tx = arr[i + 3];
+      const ty = arr[i + 4];
+      const tz = arr[i + 5];
+      arr[i + 3] = arr[i + 6];
+      arr[i + 4] = arr[i + 7];
+      arr[i + 5] = arr[i + 8];
+      arr[i + 6] = tx;
+      arr[i + 7] = ty;
+      arr[i + 8] = tz;
+    }
+    pos.needsUpdate = true;
+  }
+  geometry.computeVertexNormals();
+}
+
+/**
+ * Load Joseph's ANSYS Fluent CFD actuator-disk contour sheet (882x372) and crop into two
+ * clean, transparent-background circular CanvasTextures:
+ * - inactive: dark-blue/violet radial distribution (left plot: x=112, y=74, 214x214)
+ * - active:   vivid orange-yellow-cyan swirl velocity map (right plot: x=559, y=74, 214x214)
+ */
+function loadActuatorDiskTextures(url, onReady) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const cropCircleTexture = (sx, sy, sw, sh) => {
+      const size = 512;
+      const cvs = document.createElement('canvas');
+      cvs.width = size;
+      cvs.height = size;
+      const ctx = cvs.getContext('2d');
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, size, size);
+
+      const idata = ctx.getImageData(0, 0, size, size);
+      const d = idata.data;
+      const half = size * 0.5;
+      for (let y = 0; y < size; y++) {
+        const dy = y - half;
+        for (let x = 0; x < size; x++) {
+          const dx = x - half;
+          const r = Math.hypot(dx, dy) / half;
+          const idx = (y * size + x) * 4;
+          const red = d[idx], grn = d[idx + 1], blu = d[idx + 2];
+
+          // Cut out outer whitespace + inner spinner hub hole + near-white backdrop
+          if (r > 0.985 || r < 0.14 || (red > 240 && grn > 240 && blu > 240)) {
+            d[idx + 3] = 0;
+          } else {
+            let alpha = d[idx + 3];
+            if (r > 0.955) {
+              alpha = Math.round(alpha * ((0.985 - r) / 0.03));
+            } else if (r < 0.165) {
+              alpha = Math.round(alpha * ((r - 0.14) / 0.025));
+            }
+            d[idx + 3] = alpha;
+          }
+        }
+      }
+      ctx.putImageData(idata, 0, 0);
+
+      const tex = new THREE.CanvasTexture(cvs);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    const inactive = cropCircleTexture(112, 74, 214, 214);
+    const active = cropCircleTexture(559, 74, 214, 214);
+    onReady({ inactive, active });
+  };
+  img.src = url;
+}
+
+/**
+ * Create an actuator-disk CFD assembly (front/aft contour disks + outer rim halo + helical slipstream ribbons)
+ * centered accurately on an ATR 72-600 wing-nacelle propeller plane.
+ */
+function createPropSlipstream(xOffset, yOffset, zCenter, length, radius, spinDir = 1) {
+  const group = new THREE.Group();
+  group.position.set(xOffset, yOffset, zCenter);
+
+  // Dual proud circular contour faces (±0.105 avoids z-fighting against STL disk spanning Z=[1.36, 1.52])
+  const diskGroup = new THREE.Group();
+  const diskGeo = new THREE.CircleGeometry(radius, 64);
+  const diskMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.94,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const frontDisk = new THREE.Mesh(diskGeo, diskMat);
+  frontDisk.position.z = 0.105;
+  const aftDisk = new THREE.Mesh(diskGeo, diskMat);
+  aftDisk.position.z = -0.105;
+  aftDisk.rotation.y = Math.PI;
+  diskGroup.add(frontDisk, aftDisk);
+  group.add(diskGroup);
+
+  // Subtle glowing actuator rim halo (shown on active propeller)
+  const rimGeo = new THREE.TorusGeometry(radius, 0.02, 12, 64);
+  const rimMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending
+  });
+  const rim = new THREE.Mesh(rimGeo, rimMat);
+  rim.position.z = 0.0;
+  group.add(rim);
+
+  // Helical slipstream ribbons trailing aft (-Z over wing-nacelle junction)
+  const ribbonGroup = new THREE.Group();
+  const strandCount = 6;
+  for (let s = 0; s < strandCount; s++) {
+    const baseAngle = (s / strandCount) * Math.PI * 2;
+    const pts = [];
+    const steps = 42;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const angle = baseAngle + spinDir * t * Math.PI * 2.4;
+      const r = radius * (0.88 - 0.16 * Math.sin(t * Math.PI * 0.65)) * (0.76 + 0.24 * (s % 2));
+      const z = -t * length;
+      pts.push(new THREE.Vector3(Math.cos(angle) * r, Math.sin(angle) * r, z));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tubeGeo = new THREE.TubeGeometry(curve, 48, 0.014, 6, false);
+    const tubeMat = new THREE.MeshBasicMaterial({
+      color: s % 2 === 0 ? 0x38bdf8 : 0x60a5fa,
+      transparent: true,
+      opacity: s % 2 === 0 ? 0.56 : 0.34,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    ribbonGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+  }
+  group.add(ribbonGroup);
+
+  group.userData = {
+    diskGroup,
+    diskMat,
+    ribbonGroup,
+    rim,
+    spinDir,
+    isActive: true
+  };
+  return group;
+}
+
+/**
+ * Create subtle intake & bypass aerodynamic flow ribbons sized for the normalized GE90 GLB.
+ */
+function createTurbofanFlowRibbons() {
+  const flowGroup = new THREE.Group();
+  const flowCount = 8;
+  for (let i = 0; i < flowCount; i++) {
+    const angle = (i / flowCount) * Math.PI * 2;
+    const pts = [];
+    for (let k = 0; k <= 36; k++) {
+      const t = k / 36;
+      const z = -3.3 + t * 6.8;
+      const swirl = angle + Math.max(0, t - 0.22) * 1.15;
+      const r =
+        t < 0.22
+          ? 1.48 - t * 1.05
+          : t < 0.72
+            ? 1.24 - Math.sin((t - 0.22) * Math.PI) * 0.16
+            : 1.05 - (t - 0.72) * 1.1;
+      pts.push(new THREE.Vector3(Math.cos(swirl) * r, Math.sin(swirl) * r, z));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 44, 0.012, 6, false),
+      new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x38bdf8 : 0x60a5fa,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    flowGroup.add(tube);
+  }
+  return flowGroup;
+}
+
+/**
+ * Initialize a full Aero Studio 3D Viewport on a given stage element.
+ */
+export function initAeroStudioViewport(config) {
+  const {
+    stage,
+    loadingEl,
+    statusEl,
+    sceneType = 'atr72', // 'atr72' | 'turbofan' | 'hybrid'
+    stlUrl = '',
+    ge90Url = 'assets/ge90-assembly.glb?v=4',
+    diskMapUrl = 'assets/atr72-disk-distributions.png',
+    defaultCutaway = true
+  } = config;
+
+  if (!stage) return null;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(
+    38,
+    Math.max(stage.clientWidth, 1) / Math.max(stage.clientHeight, 1),
+    0.05,
+    250
+  );
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.insertBefore(renderer.domElement, stage.firstChild);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  scene.environmentIntensity = 0.78;
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.055;
+  controls.minDistance = 3.0;
+  controls.maxDistance = 24;
+  controls.maxPolarAngle = Math.PI * 0.64;
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  controls.autoRotate = !prefersReduced;
+  controls.autoRotateSpeed = 0.65;
+  controls.target.set(0, 0.1, 0);
+
+  // Studio 3-Point + Aerodynamic Rim Lighting Rig (Current Dark theme)
+  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x090e1a, 0.72);
+  scene.add(hemi);
+
+  const keyLight = new THREE.DirectionalLight(0xf8fafc, 2.5);
+  keyLight.position.set(9, 13, 9);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x60a5fa, 2.0);
+  rimLight.position.set(-11, 6, -9);
+  scene.add(rimLight);
+
+  const cyanFill = new THREE.DirectionalLight(0x38bdf8, 0.95);
+  cyanFill.position.set(3, -5, 8);
+  scene.add(cyanFill);
+
+  // Reflective Dark-Slate Studio Turntable Floor + Polar Reference Ring
+  const floorGroup = new THREE.Group();
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0x070b14,
+    metalness: 0.72,
+    roughness: 0.32,
+    transparent: true,
+    opacity: 0.78
+  });
+  const floorDisk = new THREE.Mesh(new THREE.CircleGeometry(11.5, 72), floorMat);
+  floorDisk.rotation.x = -Math.PI / 2;
+  floorDisk.position.y = -2.05;
+  floorDisk.receiveShadow = true;
+  floorGroup.add(floorDisk);
+
+  const grid = new THREE.GridHelper(18, 28, 0x3b82f6, 0x172033);
+  grid.position.y = -2.04;
+  grid.material.opacity = 0.28;
+  grid.material.transparent = true;
+  floorGroup.add(grid);
+
+  const telemetryRing = new THREE.Mesh(
+    new THREE.RingGeometry(4.65, 4.72, 96),
+    new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide
+    })
+  );
+  telemetryRing.rotation.x = -Math.PI / 2;
+  telemetryRing.position.y = -2.03;
+  floorGroup.add(telemetryRing);
+  scene.add(floorGroup);
+
+  // Shared PBR Material Library (DoubleSide ensures zero thin-shell backface culling)
+  const atrMaterials = {
+    solid: new THREE.MeshPhysicalMaterial({
+      color: 0xdce6f2,
+      metalness: 0.76,
+      roughness: 0.26,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
+      side: THREE.DoubleSide
+    }),
+    carbon: new THREE.MeshPhysicalMaterial({
+      color: 0x1e293b,
+      metalness: 0.62,
+      roughness: 0.34,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.18,
+      side: THREE.DoubleSide
+    }),
+    wireframe: new THREE.MeshStandardMaterial({
+      color: 0x60a5fa,
+      metalness: 0.25,
+      roughness: 0.35,
+      wireframe: true
+    }),
+    xray: new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      metalness: 0.12,
+      roughness: 0.12,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  };
+
+  const turboMaterials = {
+    nacelle: new THREE.MeshPhysicalMaterial({
+      color: 0xd6e1ee,
+      metalness: 0.82,
+      roughness: 0.22,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.16,
+      side: THREE.DoubleSide
+    }),
+    fanTitanium: new THREE.MeshPhysicalMaterial({
+      color: 0x4f6179,
+      metalness: 0.86,
+      roughness: 0.22,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.14,
+      side: THREE.DoubleSide
+    }),
+    coreRotor: new THREE.MeshPhysicalMaterial({
+      color: 0xc9b48f,
+      metalness: 0.88,
+      roughness: 0.24,
+      side: THREE.DoubleSide
+    }),
+    coreStatic: new THREE.MeshPhysicalMaterial({
+      color: 0x8ea0b6,
+      metalness: 0.88,
+      roughness: 0.26,
+      side: THREE.DoubleSide
+    }),
+    carbon: new THREE.MeshPhysicalMaterial({
+      color: 0x1e293b,
+      metalness: 0.60,
+      roughness: 0.34,
+      clearcoat: 0.45,
+      side: THREE.DoubleSide
+    })
+  };
+
+  // Scene Containers
+  const atrGroup = new THREE.Group();
+  const turboGroup = new THREE.Group();
+  scene.add(atrGroup, turboGroup);
+
+  let atrMesh = null;
+  let slipLeft = null;
+  let slipRight = null;
+  let diskTextures = null;
+  let slipstreamMode = 'oei'; // 'oei' | 'symmetric' | 'off'
+  let activeSubject = sceneType === 'turbofan' ? 'turbofan' : 'atr72';
+  let currentLightPreset = 'studio';
+
+  let ge90FlowGroup = null;
+  let ge90FanNode = null;
+  let ge90CoreRotorsNode = null;
+  let ge90CoreStaticNode = null;
+  let ge90InnerCasingsNode = null;
+  let ge90OuterNacelleNode = null;
+
+  let ge90CasingMode = defaultCutaway ? 'xray' : 'solid'; // 'solid' | 'xray' | 'hidden'
+  let ge90CurrentMatMode = 'solid';
+
+  const RPM_MODES = [
+    { scale: 1.0, label: 'Fan: Cruise (1×)', active: true },
+    { scale: 2.2, label: 'Fan: Take-Off (2.2×)', active: true },
+    { scale: 0.3, label: 'Fan: Slow-Mo (0.3×)', active: true },
+    { scale: 0.0, label: 'Fan: Paused (0×)', active: false }
+  ];
+  let rpmIdx = prefersReduced ? 3 : 0;
+
+  const CAM_PRESETS = {
+    atr72: {
+      hero: { pos: new THREE.Vector3(6.8, 3.3, 8.0), target: new THREE.Vector3(0, 0.05, 0) },
+      nose: { pos: new THREE.Vector3(0.15, 0.85, 10.4), target: new THREE.Vector3(0, 0.05, 0) },
+      top: { pos: new THREE.Vector3(0.01, 12.2, 0.2), target: new THREE.Vector3(0, 0, 0) }
+    },
+    turbofan: {
+      hero: { pos: new THREE.Vector3(5.6, 2.2, -5.6), target: new THREE.Vector3(0, 0.05, 0) },
+      nose: { pos: new THREE.Vector3(0.08, 0.18, -6.5), target: new THREE.Vector3(0, 0.05, 0) },
+      top: { pos: new THREE.Vector3(5.2, 2.0, 5.4), target: new THREE.Vector3(0, 0.05, 0.2) }
+    }
+  };
+
+  function applyCameraPreset(presetName) {
+    const bank = CAM_PRESETS[activeSubject] || CAM_PRESETS.atr72;
+    const preset = bank[presetName] || bank.hero;
+    camera.position.copy(preset.pos);
+    controls.target.copy(preset.target);
+    controls.update();
+  }
+
+  function applySlipstreamMode(mode) {
+    slipstreamMode = mode;
+    if (!slipLeft || !slipRight) return;
+
+    const configureDisk = (grp, enabled, active) => {
+      grp.visible = enabled;
+      grp.userData.isActive = active;
+      grp.userData.ribbonGroup.visible = active;
+      grp.userData.rim.visible = active;
+      if (diskTextures) {
+        grp.userData.diskMat.map = active ? diskTextures.active : diskTextures.inactive;
+        grp.userData.diskMat.needsUpdate = true;
+      }
+    };
+
+    if (mode === 'off') {
+      configureDisk(slipLeft, false, false);
+      configureDisk(slipRight, false, false);
+    } else if (mode === 'symmetric') {
+      configureDisk(slipLeft, true, true);
+      configureDisk(slipRight, true, true);
+    } else {
+      // OEI Climb: one engine operative (active swirl velocity map), opposite engine feathered (inactive blue map)
+      configureDisk(slipLeft, true, false);
+      configureDisk(slipRight, true, true);
+    }
+  }
+
+  function applyGe90Appearance() {
+    const isWire = ge90CurrentMatMode === 'wireframe';
+    const isXrayAll = ge90CurrentMatMode === 'xray';
+    const isCarbon = ge90CurrentMatMode === 'carbon';
+
+    const setGroupMaterial = (node, defaultMat, visible = true) => {
+      if (!node) return;
+      node.visible = visible;
+      const mat = isWire ? atrMaterials.wireframe : isXrayAll ? atrMaterials.xray : defaultMat;
+      node.traverse(ch => {
+        if (ch.isMesh) ch.material = mat;
+      });
+    };
+
+    setGroupMaterial(ge90FanNode, isCarbon ? turboMaterials.carbon : turboMaterials.fanTitanium, true);
+    setGroupMaterial(ge90CoreRotorsNode, isCarbon ? turboMaterials.fanTitanium : turboMaterials.coreRotor, true);
+    setGroupMaterial(ge90CoreStaticNode, isCarbon ? turboMaterials.fanTitanium : turboMaterials.coreStatic, true);
+
+    const casingVisible = ge90CasingMode !== 'hidden';
+    const casingMat =
+      isWire
+        ? atrMaterials.wireframe
+        : isXrayAll || ge90CasingMode === 'xray'
+          ? atrMaterials.xray
+          : isCarbon
+            ? turboMaterials.carbon
+            : turboMaterials.nacelle;
+
+    setGroupMaterial(ge90InnerCasingsNode, casingMat, casingVisible);
+    setGroupMaterial(ge90OuterNacelleNode, casingMat, casingVisible);
+  }
+
+  function applyLightingPreset(preset) {
+    currentLightPreset = preset;
+    if (preset === 'tunnel') {
+      scene.environmentIntensity = 0.42;
+      keyLight.intensity = 1.35;
+      keyLight.color.setHex(0xcbe5ff);
+      rimLight.intensity = 3.2;
+      rimLight.color.setHex(0x38bdf8);
+      cyanFill.intensity = 1.85;
+      renderer.toneMappingExposure = 1.24;
+    } else {
+      scene.environmentIntensity = 0.78;
+      keyLight.intensity = 2.5;
+      keyLight.color.setHex(0xf8fafc);
+      rimLight.intensity = 2.0;
+      rimLight.color.setHex(0x60a5fa);
+      cyanFill.intensity = 0.95;
+      renderer.toneMappingExposure = 1.18;
+    }
+  }
+
+  function setSubjectVisibility() {
+    atrGroup.visible = activeSubject === 'atr72';
+    turboGroup.visible = activeSubject === 'turbofan';
+    applyCameraPreset('hero');
+  }
+
+  // Load ANSYS CFD Actuator-Disk Contours for ATR 72-600
+  if ((sceneType === 'atr72' || sceneType === 'hybrid') && diskMapUrl) {
+    loadActuatorDiskTextures(diskMapUrl, texSet => {
+      diskTextures = texSet;
+      applySlipstreamMode(slipstreamMode);
+    });
+  }
+
+  // Load real CATIA V5 GE90 Assembly GLB
+  if ((sceneType === 'turbofan' || sceneType === 'hybrid') && ge90Url) {
+    ge90FlowGroup = createTurbofanFlowRibbons();
+    ge90FlowGroup.position.y = 0.05;
+    turboGroup.add(ge90FlowGroup);
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      ge90Url,
+      gltf => {
+        const model = gltf.scene;
+        // Align CATIA V5 Y-axis longitudinal engine horizontally (Spinner -> -Z, Exhaust Cone -> +Z)
+        model.rotation.x = Math.PI / 2;
+        model.position.y = 0.05;
+
+        model.traverse(child => {
+          if (child.isMesh) {
+            if (child.geometry && !child.geometry.attributes.normal) {
+              child.geometry.computeVertexNormals();
+            }
+            child.castShadow = false;
+            child.receiveShadow = false;
+          }
+          const name = child.name || '';
+          if (name === 'GE90_Fan_Rotor') ge90FanNode = child;
+          else if (name === 'GE90_Core_Rotors') ge90CoreRotorsNode = child;
+          else if (name === 'GE90_Core_Static') ge90CoreStaticNode = child;
+          else if (name === 'GE90_Inner_Casings') ge90InnerCasingsNode = child;
+          else if (name === 'GE90_Outer_Nacelle') ge90OuterNacelleNode = child;
+        });
+
+        applyGe90Appearance();
+        turboGroup.add(model);
+        if (sceneType === 'turbofan' && loadingEl) {
+          loadingEl.classList.add('hidden');
+        }
+      },
+      xhr => {
+        if (sceneType === 'turbofan' && xhr.total > 0 && statusEl) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          statusEl.textContent = `Loading Complete CATIA V5 GE90 Assembly (${pct}%)…`;
+        }
+      },
+      err => {
+        console.error('GE90 GLB load error:', err);
+        if (sceneType === 'turbofan' && statusEl) {
+          statusEl.textContent = 'Unable to load GE90 3D assembly.';
+        }
+      }
+    );
+  }
+
+  // Load ATR 72-600 STL with automatic signed-volume outward normal fix
+  if ((sceneType === 'atr72' || sceneType === 'hybrid') && stlUrl) {
+    const loader = new STLLoader();
+    loader.load(
+      stlUrl,
+      geometry => {
+        geometry.computeBoundingBox();
+        const box = geometry.boundingBox;
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scaleFactor = 8.4 / maxDim;
+        geometry.translate(-center.x, -center.y, -center.z);
+        geometry.scale(scaleFactor, scaleFactor, scaleFactor);
+
+        // Fix inverted STL inward winding before computing smooth outward normals
+        ensureOutwardNormals(geometry);
+
+        atrMesh = new THREE.Mesh(geometry, atrMaterials.solid);
+        atrMesh.rotation.x = -Math.PI / 2;
+        atrMesh.position.y = 0.2;
+        atrMesh.castShadow = true;
+        atrMesh.receiveShadow = true;
+        atrGroup.add(atrMesh);
+
+        // Attach twin actuator disks at exact CATIA V5 coordinates (X = ±1.278, Y = -0.082, Z = 1.44)
+        slipLeft = createPropSlipstream(-1.28, -0.08, 1.44, 3.8, 0.62, 1);
+        slipRight = createPropSlipstream(1.28, -0.08, 1.44, 3.8, 0.62, 1);
+        atrGroup.add(slipLeft, slipRight);
+        applySlipstreamMode(slipstreamMode);
+
+        if (loadingEl) loadingEl.classList.add('hidden');
+      },
+      xhr => {
+        if (xhr.total > 0 && statusEl) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          statusEl.textContent = `Loading ATR 72-600 3D CAD Studio (${pct}%)…`;
+        }
+      },
+      err => {
+        console.error('STL load error:', err);
+        if (statusEl) statusEl.textContent = 'Unable to load 3D STL geometry.';
+      }
+    );
+  }
+
+  setSubjectVisibility();
+  applyLightingPreset('studio');
+
+  // --- Wire Toolbar & Tab Controls ---
+  const card = stage.closest('.cad-viewer-card') || stage.parentElement;
+
+  card.querySelectorAll('[data-cad-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      card.querySelectorAll('[data-cad-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const mode = btn.dataset.cadMode;
+      ge90CurrentMatMode = mode;
+      if (atrMesh) {
+        atrMesh.material = atrMaterials[mode] || atrMaterials.solid;
+      }
+      applyGe90Appearance();
+    });
+  });
+
+  card.querySelectorAll('[data-casing-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      card.querySelectorAll('[data-casing-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ge90CasingMode = btn.dataset.casingMode;
+      applyGe90Appearance();
+    });
+  });
+
+  card.querySelectorAll('[data-slipstream]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      card.querySelectorAll('[data-slipstream]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      applySlipstreamMode(btn.dataset.slipstream);
+    });
+  });
+
+  const lightBtn = card.querySelector('[data-cad-action="lighting"]');
+  if (lightBtn) {
+    lightBtn.addEventListener('click', () => {
+      const next = currentLightPreset === 'studio' ? 'tunnel' : 'studio';
+      applyLightingPreset(next);
+      lightBtn.textContent = next === 'tunnel' ? 'Light: Wind Tunnel' : 'Light: Studio PBR';
+      lightBtn.classList.toggle('active', next === 'tunnel');
+    });
+  }
+
+  const cutBtn = card.querySelector('[data-cad-action="cutaway"]');
+  if (cutBtn) {
+    cutBtn.classList.toggle('active', ge90CasingMode !== 'solid');
+    cutBtn.addEventListener('click', () => {
+      ge90CasingMode = ge90CasingMode === 'xray' ? 'hidden' : ge90CasingMode === 'hidden' ? 'solid' : 'xray';
+      applyGe90Appearance();
+      cutBtn.textContent =
+        ge90CasingMode === 'xray'
+          ? 'Casings: X-Ray'
+          : ge90CasingMode === 'hidden'
+            ? 'Casings: Open Core'
+            : 'Casings: Solid';
+      cutBtn.classList.toggle('active', ge90CasingMode !== 'solid');
+    });
+  }
+
+  const rpmBtn = card.querySelector('[data-cad-action="fan-rpm"]');
+  if (rpmBtn) {
+    const syncRpmBtn = () => {
+      const cur = RPM_MODES[rpmIdx];
+      rpmBtn.textContent = cur.label;
+      rpmBtn.classList.toggle('active', cur.active);
+    };
+    syncRpmBtn();
+    rpmBtn.addEventListener('click', () => {
+      rpmIdx = (rpmIdx + 1) % RPM_MODES.length;
+      syncRpmBtn();
+    });
+  }
+
+  const flowBtn = card.querySelector('[data-cad-action="flow"]');
+  if (flowBtn) {
+    flowBtn.classList.add('active');
+    flowBtn.addEventListener('click', () => {
+      if (ge90FlowGroup) {
+        ge90FlowGroup.visible = !ge90FlowGroup.visible;
+        flowBtn.classList.toggle('active', ge90FlowGroup.visible);
+      }
+    });
+  }
+
+  card.querySelectorAll('[data-studio-subject]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      card.querySelectorAll('[data-studio-subject]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeSubject = btn.dataset.studioSubject;
+      setSubjectVisibility();
+      const badgeEl = card.querySelector('[data-studio-badge]');
+      if (badgeEl) {
+        badgeEl.innerHTML =
+          activeSubject === 'turbofan'
+            ? '<span class="pulse-dot"></span> Live CATIA V5 CAD &middot; Complete GE90 (Rotating Fan)'
+            : '<span class="pulse-dot"></span> Live 3D CAD &middot; ATR 72-600 + CFD Actuator Disks';
+      }
+      card.querySelectorAll('[data-only-subject]').forEach(el => {
+        el.style.display = el.dataset.onlySubject === activeSubject ? 'inline-flex' : 'none';
+      });
+    });
+  });
+
+  card.querySelectorAll('[data-cam-preset]').forEach(btn => {
+    btn.addEventListener('click', () => applyCameraPreset(btn.dataset.camPreset));
+  });
+
+  const spinBtn = card.querySelector('[data-cad-action="spin"]');
+  if (spinBtn) {
+    if (!controls.autoRotate) spinBtn.classList.remove('active');
+    spinBtn.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      spinBtn.classList.toggle('active', controls.autoRotate);
+    });
+  }
+
+  const resetBtn = card.querySelector('[data-cad-action="reset"]');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => applyCameraPreset('hero'));
+  }
+
+  const snapBtn = card.querySelector('[data-cad-action="snapshot"]');
+  if (snapBtn) {
+    snapBtn.addEventListener('click', () => {
+      renderer.render(scene, camera);
+      const dataUrl = renderer.domElement.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `joseph-aero-${activeSubject}-studio.png`;
+      a.click();
+    });
+  }
+
+  const ro = new ResizeObserver(() => {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (w > 0 && h > 0) {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+  });
+  ro.observe(stage);
+
+  let isVisible = true;
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      entries => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(stage);
+  }
+
+  const clock = new THREE.Clock();
+  function renderLoop() {
+    requestAnimationFrame(renderLoop);
+    if (!isVisible) return;
+
+    const dt = Math.min(clock.getDelta(), 0.05);
+    controls.update();
+
+    if (!prefersReduced) {
+      // ATR 72-600: rotate ONLY active swirl actuator disks + helical slipstream ribbons
+      [slipLeft, slipRight].forEach(slip => {
+        if (!slip || !slip.visible || !slip.userData.isActive) return;
+        slip.userData.diskGroup.rotation.z += dt * 2.4;
+        slip.userData.ribbonGroup.rotation.z += dt * 3.8;
+      });
+
+      // GE90: concentric axial rotation of real CATIA V5 Fan Rotor (Spinner + 22 Blades) & Core Rotors
+      const rpmScale = RPM_MODES[rpmIdx].scale;
+      if (turboGroup.visible && rpmScale > 0) {
+        if (ge90FanNode) {
+          ge90FanNode.rotation.y += dt * 3.2 * rpmScale;
+        }
+        if (ge90CoreRotorsNode) {
+          ge90CoreRotorsNode.rotation.y += dt * 5.2 * rpmScale;
+        }
+        if (ge90FlowGroup && ge90FlowGroup.visible) {
+          ge90FlowGroup.rotation.z -= dt * 0.45 * rpmScale;
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+  renderLoop();
+
+  return { mode: 'studio-pbr', scene, camera, controls };
+}

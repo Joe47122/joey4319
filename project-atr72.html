@@ -126,27 +126,46 @@
         </div>
       </div>
 
-      <div class="cad-viewer-card liquid-glass" id="atr72-3d-card" style="display: none;">
-        <div class="cad-viewer-stage" id="atr72-3d-stage" data-stl="assets/atr72-model.stl?v=2">
+      <div class="cad-viewer-card liquid-glass" id="atr72-3d-card">
+        <div class="studio-header-bar">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="studio-preview-pill"><span class="pulse-dot"></span> Live 3D Aero Studio &middot; ANSYS CFD Disks</span>
+            <div class="studio-subject-tabs" role="group" aria-label="Slipstream condition">
+              <button type="button" class="studio-tab-btn active" data-slipstream="oei">OEI Climb (Asymmetric)</button>
+              <button type="button" class="studio-tab-btn" data-slipstream="symmetric">Symmetric Take-Off</button>
+              <button type="button" class="studio-tab-btn" data-slipstream="off">Clean Airframe</button>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="hero">3/4 Hero</button>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="nose">Front Intake</button>
+            <button type="button" class="cad-ctrl-btn" data-cam-preset="top">Top Planform</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="snapshot">Save PNG</button>
+          </div>
+        </div>
+        <div class="cad-viewer-stage studio-stage-tall" id="atr72-3d-stage" data-stl="assets/atr72-model.stl?v=2">
           <div class="cad-viewer-loading" id="atr72-3d-loading">
             <span class="pulse-dot"></span>
-            <span id="atr72-3d-status">Loading ATR 72-600 Full-Airframe 3D CAD (51,771 triangles)&hellip;</span>
+            <span id="atr72-3d-status">Loading ATR 72-600 Full-Airframe 3D CAD Studio (51,771 triangles)&hellip;</span>
           </div>
           <div class="cad-viewer-hud-top">
             <span class="cad-viewer-badge"><span class="pulse-dot"></span> Interactive 3D CAD &middot; Full ATR 72-600 Airframe</span>
             <span class="cad-viewer-badge" style="color: var(--muted);">Drag to orbit &middot; Scroll to zoom &middot; Right-drag to pan</span>
           </div>
           <div class="cad-viewer-controls" role="toolbar" aria-label="3D model viewer controls">
-            <button type="button" class="cad-ctrl-btn active" data-cad-mode="solid">Solid Titanium</button>
+            <button type="button" class="cad-ctrl-btn active" data-cad-mode="solid">Brushed Titanium</button>
+            <button type="button" class="cad-ctrl-btn" data-cad-mode="carbon">Dark Carbon</button>
             <button type="button" class="cad-ctrl-btn" data-cad-mode="wireframe">Wireframe Mesh</button>
             <button type="button" class="cad-ctrl-btn" data-cad-mode="xray">X-Ray Aero</button>
+            <span class="studio-ctrl-divider"></span>
+            <button type="button" class="cad-ctrl-btn" data-cad-action="lighting">Light: Studio PBR</button>
             <button type="button" class="cad-ctrl-btn active" data-cad-action="spin">Auto-Spin</button>
             <button type="button" class="cad-ctrl-btn" data-cad-action="reset">Reset View</button>
           </div>
         </div>
         <div class="cad-viewer-caption">
-          <span>Interactive 3D CAD Viewport &mdash; Complete ATR 72-600 wing, fuselage, nacelles &amp; T-tail empennage (26.44 m span &middot; 27.33 m length &middot; 6.74 m height &middot; 51,771 facets)</span>
-          <span class="accent-text">WebGL 3D Viewer</span>
+          <span>Interactive PBR Studio Viewport &mdash; Complete ATR 72-600 wing, fuselage, nacelles &amp; T-tail empennage (26.44 m span &middot; 27.33 m length &middot; 51,771 facets) with active/feathered ANSYS CFD swirl contours</span>
+          <span class="accent-text">Desktop &amp; Mobile 3D Studio</span>
         </div>
       </div>
 
@@ -287,162 +306,16 @@
 }
 </script>
 <script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { initAeroStudioViewport } from './studio-3d.js';
 
-const cardEl = document.getElementById('atr72-3d-card');
-const stage = document.getElementById('atr72-3d-stage');
-const loadingEl = document.getElementById('atr72-3d-loading');
-const statusEl = document.getElementById('atr72-3d-status');
-
-// Only load & show the 3D WebGL viewer on mobile/tablet devices (works in BOTH normal mobile view and "Desktop Site" view, while staying completely unloaded on laptops/desktops)
-const ua = navigator.userAgent || '';
-const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-const hasCoarsePointer = window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches;
-const hasNoFineHover = !window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-const isMobileDevice = isMobileUA || (hasCoarsePointer && hasNoFineHover);
-
-if (cardEl && stage && isMobileDevice) {
-  cardEl.style.display = '';
-  const scene = new THREE.Scene();
-
-  const camera = new THREE.PerspectiveCamera(40, stage.clientWidth / stage.clientHeight, 0.05, 200);
-  const DEFAULT_CAM = new THREE.Vector3(8.4, 4.4, 9.6);
-  camera.position.copy(DEFAULT_CAM);
-
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(stage.clientWidth, stage.clientHeight);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
-  stage.insertBefore(renderer.domElement, stage.firstChild);
-
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.06;
-  controls.minDistance = 4.2;
-  controls.maxDistance = 24;
-  controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  controls.autoRotateSpeed = 0.85;
-  controls.target.set(0, 0, 0);
-
-  // Studio aerospace 3-point lighting rig
-  scene.add(new THREE.HemisphereLight(0xcbe5ff, 0x0b1220, 1.05));
-
-  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-  keyLight.position.set(10, 14, 10);
-  scene.add(keyLight);
-
-  const rimLight = new THREE.DirectionalLight(0x60a5fa, 1.7);
-  rimLight.position.set(-12, 6, -10);
-  scene.add(rimLight);
-
-  const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
-  fillLight.position.set(0, -8, 6);
-  scene.add(fillLight);
-
-  // Subtle aerospace reference grid beneath the airframe
-  const grid = new THREE.GridHelper(18, 24, 0x3b82f6, 0x1e293b);
-  grid.position.y = -1.65;
-  grid.material.opacity = 0.32;
-  grid.material.transparent = true;
-  scene.add(grid);
-
-  const materials = {
-    solid: new THREE.MeshStandardMaterial({
-      color: 0xdbe7f5,
-      metalness: 0.42,
-      roughness: 0.34,
-      flatShading: false
-    }),
-    wireframe: new THREE.MeshStandardMaterial({
-      color: 0x60a5fa,
-      metalness: 0.2,
-      roughness: 0.4,
-      wireframe: true
-    }),
-    xray: new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      metalness: 0.1,
-      roughness: 0.15,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    })
-  };
-
-  let mesh = null;
-  const loader = new STLLoader();
-  loader.load(
-    stage.dataset.stl,
-    geometry => {
-      geometry.computeVertexNormals();
-      mesh = new THREE.Mesh(geometry, materials.solid);
-      // Convert Z-up CAD export to Three.js Y-up so wings sit level
-      mesh.rotation.x = -Math.PI / 2;
-      scene.add(mesh);
-      loadingEl.classList.add('hidden');
-    },
-    xhr => {
-      if (xhr.total > 0 && statusEl) {
-        const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
-        statusEl.textContent = `Loading ATR 72-600 3D CAD Geometry (${pct}%)…`;
-      }
-    },
-    err => {
-      console.error('STL load error:', err);
-      if (statusEl) statusEl.textContent = 'Unable to load 3D STL geometry.';
-    }
-  );
-
-  // Toolbar actions
-  stage.querySelectorAll('[data-cad-mode]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!mesh) return;
-      stage.querySelectorAll('[data-cad-mode]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      mesh.material = materials[btn.dataset.cadMode] || materials.solid;
-    });
-  });
-
-  const spinBtn = stage.querySelector('[data-cad-action="spin"]');
-  if (spinBtn) {
-    if (!controls.autoRotate) spinBtn.classList.remove('active');
-    spinBtn.addEventListener('click', () => {
-      controls.autoRotate = !controls.autoRotate;
-      spinBtn.classList.toggle('active', controls.autoRotate);
-    });
-  }
-
-  const resetBtn = stage.querySelector('[data-cad-action="reset"]');
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      camera.position.copy(DEFAULT_CAM);
-      controls.target.set(0, 0, 0);
-      controls.update();
-    });
-  }
-
-  const ro = new ResizeObserver(() => {
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
-    if (w > 0 && h > 0) {
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    }
-  });
-  ro.observe(stage);
-
-  function renderLoop() {
-    controls.update();
-    renderer.render(scene, camera);
-    requestAnimationFrame(renderLoop);
-  }
-  renderLoop();
-}
+initAeroStudioViewport({
+  stage: document.getElementById('atr72-3d-stage'),
+  loadingEl: document.getElementById('atr72-3d-loading'),
+  statusEl: document.getElementById('atr72-3d-status'),
+  sceneType: 'atr72',
+  stlUrl: 'assets/atr72-model.stl?v=2',
+  diskMapUrl: 'assets/atr72-disk-distributions.png'
+});
 </script>
 </body>
 </html>
