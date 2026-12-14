@@ -800,33 +800,45 @@ export function initAeroStudioViewport(config) {
     });
   }
 
-  const cutBtn = card.querySelector('[data-cad-action="cutaway"]');
-  if (cutBtn) {
-    cutBtn.classList.toggle('active', ge90CasingMode !== 'solid');
-    cutBtn.addEventListener('click', () => {
-      ge90CasingMode = ge90CasingMode === 'xray' ? 'hidden' : ge90CasingMode === 'hidden' ? 'solid' : 'xray';
-      applyGe90Appearance();
-      cutBtn.textContent =
+  const cutBtns = card.querySelectorAll('[data-cad-action="cutaway"]');
+  if (cutBtns.length) {
+    const syncCutBtns = () => {
+      const label =
         ge90CasingMode === 'xray'
           ? 'Casings: X-Ray'
           : ge90CasingMode === 'hidden'
             ? 'Casings: Open Core'
             : 'Casings: Solid';
-      cutBtn.classList.toggle('active', ge90CasingMode !== 'solid');
+      cutBtns.forEach(btn => {
+        btn.textContent = label;
+        btn.classList.toggle('active', ge90CasingMode !== 'solid');
+      });
+    };
+    syncCutBtns();
+    cutBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        ge90CasingMode = ge90CasingMode === 'xray' ? 'hidden' : ge90CasingMode === 'hidden' ? 'solid' : 'xray';
+        applyGe90Appearance();
+        syncCutBtns();
+      });
     });
   }
 
-  const rpmBtn = card.querySelector('[data-cad-action="fan-rpm"]');
-  if (rpmBtn) {
-    const syncRpmBtn = () => {
+  const rpmBtns = card.querySelectorAll('[data-cad-action="fan-rpm"]');
+  if (rpmBtns.length) {
+    const syncRpmBtns = () => {
       const cur = RPM_MODES[rpmIdx];
-      rpmBtn.textContent = cur.label;
-      rpmBtn.classList.toggle('active', cur.active);
+      rpmBtns.forEach(btn => {
+        btn.textContent = cur.label;
+        btn.classList.toggle('active', cur.active);
+      });
     };
-    syncRpmBtn();
-    rpmBtn.addEventListener('click', () => {
-      rpmIdx = (rpmIdx + 1) % RPM_MODES.length;
-      syncRpmBtn();
+    syncRpmBtns();
+    rpmBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        rpmIdx = (rpmIdx + 1) % RPM_MODES.length;
+        syncRpmBtns();
+      });
     });
   }
 

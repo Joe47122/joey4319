@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/favicon.png">
 <meta property="og:image" content="https://joe47122.github.io/joey4319/assets/favicon.png">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -367,7 +367,8 @@
   </footer>
 </div>
 
-<script src="app.js?v=3"></script>
+<script src="d3motion-ui.js?v=2"></script>
+<script src="app.js?v=6"></script>
 <script type="importmap">
 {
   "imports": {
@@ -377,14 +378,14 @@
 }
 </script>
 <script type="module">
-import { initAeroStudioViewport } from './studio-3d.js?v=7';
+import { initAeroStudioViewport } from './studio-3d.js?v=8';
 
 initAeroStudioViewport({
   stage: document.getElementById('turbofan-3d-stage'),
   loadingEl: document.getElementById('turbofan-3d-loading'),
   statusEl: document.getElementById('turbofan-3d-status'),
   sceneType: 'turbofan',
-  ge90Url: 'assets/ge90-assembly.glb?v=4',
+  ge90Url: 'assets/ge90-assembly.glb?v=5',
   defaultCutaway: true
 });
 
@@ -393,7 +394,7 @@ initAeroStudioViewport({
   loadingEl: document.getElementById('ej200-3d-loading'),
   statusEl: document.getElementById('ej200-3d-status'),
   sceneType: 'ej200',
-  ej200Url: 'assets/ej200-assembly.glb?v=3',
+  ej200Url: 'assets/ej200-assembly.glb?v=4',
   defaultCutaway: true
 });
 </script>

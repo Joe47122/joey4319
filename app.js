@@ -1263,9 +1263,12 @@
   }
 
   /* ------------------------------------------------------------
-     3. UPGRADE B: SLIDING LIQUID-GLASS PILL + FILTER & EXPERIENCE TABS
+     3. UPGRADE B: RUBBER-DOCK DUAL-EDGE SPRING PILL + FILTER & EXPERIENCE TABS
      ------------------------------------------------------------ */
   function attachSlidingPill(container, itemSelector, activeSelector) {
+    if (window.D3MotionUI && window.D3MotionUI.attachRubberPill) {
+      return window.D3MotionUI.attachRubberPill(container, itemSelector, activeSelector);
+    }
     if (!container) return null;
     const items = Array.from(container.querySelectorAll(itemSelector));
     if (items.length === 0) return null;
@@ -1772,5 +1775,13 @@
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape') hidePopover();
     });
+  }
+
+  /* ------------------------------------------------------------
+     10. D3 MOTION PRO SPRING PHYSICS LAYER (Magnetic Buttons,
+         Tabular Odometer Counters, Crossfade Copy, Cmd+K Palette)
+     ------------------------------------------------------------ */
+  if (window.D3MotionUI && window.D3MotionUI.initAfterNav) {
+    window.D3MotionUI.initAfterNav();
   }
 })();
